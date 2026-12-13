@@ -54,7 +54,7 @@ public sealed class TaskPanel
     public TaskPanel(MainWindow shell)
     {
         this.shell = shell;
-        notes = new MarkdownEditor(shell) { Placeholder = "Add notes…" };
+        notes = new MarkdownEditor(shell) { Placeholder = "Add notes…", MinEditorHeight = 148 };
         root.Id("task-panel", "Work item panel");
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
