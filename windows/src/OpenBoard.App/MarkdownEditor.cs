@@ -46,6 +46,24 @@ public sealed class MarkdownEditor
 
     public FrameworkElement Element => root;
     public bool IsFocused => editing && box.FocusState != FocusState.Unfocused;
+    public bool IsEditing => editing;
+
+    public FrameworkElement DetachToolbar()
+    {
+        root.Children.Remove(toolbar);
+        Grid.SetRow(body, 0);
+        return toolbar;
+    }
+
+    public void EndEditing()
+    {
+        if (!editing && box.FocusState == FocusState.Unfocused) return;
+        editing = false;
+        ShowMode();
+        root.IsTabStop = true;
+        root.Focus(FocusState.Programmatic);
+        FocusLost?.Invoke();
+    }
 
     public string Placeholder
     {
@@ -244,6 +262,12 @@ public sealed class MarkdownEditor
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Escape && editing)
+        {
+            EndEditing();
+            e.Handled = true;
+            return;
+        }
         var ctrl = IsDown(VirtualKey.Control);
         var shift = IsDown(VirtualKey.Shift);
         if (!ctrl || IsDown(VirtualKey.Menu)) return;
