@@ -65,7 +65,7 @@ public sealed class MainWindow : Window
     private readonly ProjectView projectView;
     private readonly Presenter presenter;
     private readonly SearchPalette palette;
-    private readonly Border edgePeek = new() { Width = 8, Background = Ui.Solid(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border edgePeek = new() { Width = 6, Background = Ui.Solid(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Left };
     private const double ScrollOrigin = 1800;
     private readonly ScrollViewer projectScrollSurface = new()
     {
@@ -89,6 +89,7 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer backups = new() { Interval = TimeSpan.FromHours(1) };
     private bool renderQueued;
     private bool isPeeking;
+    private readonly DispatcherTimer peekLeave = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private bool hadDraft;
     private bool sidebarOpen;
     private double peekWidth;
@@ -154,6 +155,7 @@ public sealed class MainWindow : Window
             SaveBounds();
             poll.Stop();
             backups.Stop();
+            peekLeave.Stop();
             sidebarMotion.Stop();
             inspectorMotion.Stop();
             settingsWindow?.Close();
@@ -257,6 +259,16 @@ public sealed class MainWindow : Window
         Grid.SetColumn(pageCard, 1);
         body.Children.Add(pageCard);
 
+        Sidebar.Element.PointerEntered += (_, _) => peekLeave.Stop();
+        Sidebar.Element.PointerExited += (_, _) =>
+        {
+            if (isPeeking) peekLeave.Start();
+        };
+        peekLeave.Tick += (_, _) =>
+        {
+            peekLeave.Stop();
+            Peek(false);
+        };
         edgePeek.PointerEntered += (_, _) => Peek(true);
         Grid.SetColumnSpan(edgePeek, 2);
         body.Children.Add(edgePeek);
@@ -608,7 +620,7 @@ public sealed class MainWindow : Window
 
         sidebarOpen = open;
         UpdateSidebarToggleLabel();
-        if (isPeeking) Sidebar.Element.PointerExited -= EndPeek;
+        peekLeave.Stop();
         var from = Math.Max(sidebarColumn.Width.Value, peekWidth);
         isPeeking = false;
         peekWidth = 0;
@@ -746,10 +758,6 @@ public sealed class MainWindow : Window
     {
         if (Model.IsSidebarVisible || isPeeking == show) return;
         isPeeking = show;
-        if (show)
-        {
-            Sidebar.Element.PointerExited += EndPeek;
-        }
         var width = SidebarWidth;
         var target = show ? width : 0;
         if (!sidebarMotion.IsRunning) sidebarMotion.Snap(peekWidth);
@@ -766,13 +774,6 @@ public sealed class MainWindow : Window
         });
         LayoutSidebar(0, width);
     }
-
-    private void EndPeek(object sender, PointerRoutedEventArgs e)
-    {
-        Sidebar.Element.PointerExited -= EndPeek;
-        Peek(false);
-    }
-
 
     public string? LastError { get; set; }
 
