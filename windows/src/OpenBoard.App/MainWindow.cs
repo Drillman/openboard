@@ -5,6 +5,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -33,6 +34,17 @@ public sealed class MainWindow : Window
     private readonly Grid titleBar = new() { Height = 48 };
     // SemiBold, so the wordmark doesn't read as another menu and still matches the rest of the Windows UI. Same weight in both themes.
     private readonly TextBlock titleBarName = Ui.Text("OpenBoard", 14, FontWeights.SemiBold).Margin(0, 0, 12, 0);
+    private readonly Button sidebarToggleButton = new()
+    {
+        Content = Ui.Icon("\uE89F", 14),
+        Width = 32,
+        Height = 32,
+        Padding = new Thickness(0),
+        Background = Ui.Transparent,
+        BorderBrush = Ui.Transparent,
+        CornerRadius = new CornerRadius(6),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
     private readonly Grid body = new();
     private const double InspectorWidth = 356;
     private readonly ColumnDefinition sidebarColumn = new();
@@ -167,10 +179,14 @@ public sealed class MainWindow : Window
         Grid.SetRowSpan(Backdrop.Element, 2);
 
         var icon = new Image { Width = 16, Height = 16, Source = AppIcon.Source(Settings), Margin = new Thickness(16, 0, 10, 0) };
+        sidebarToggleButton.Id("titlebar-sidebar-toggle");
+        sidebarToggleButton.Click += (_, _) => Model.ToggleSidebar();
+        UpdateSidebarToggleLabel();
         menuBar.Margin = new Thickness(6, 0, 0, 0);
         menuBar.VerticalAlignment = VerticalAlignment.Center;
         menuBar.Id("menu-bar");
         var search = palette.TitleBarButton();
+        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -180,14 +196,17 @@ public sealed class MainWindow : Window
         titleBar.Children.Add(icon);
         Grid.SetColumn(titleBarName, 1);
         titleBar.Children.Add(titleBarName);
-        Grid.SetColumn(menuBar, 2);
+        Grid.SetColumn(sidebarToggleButton, 2);
+        titleBar.Children.Add(sidebarToggleButton);
+        Grid.SetColumn(menuBar, 3);
         titleBar.Children.Add(menuBar);
-        Grid.SetColumn(search, 3);
+        Grid.SetColumn(search, 4);
         search.HorizontalAlignment = HorizontalAlignment.Stretch;
         titleBar.Children.Add(search);
         Root.Children.Add(titleBar);
         SetTitleBar(titleBar);
         titleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
+        sidebarToggleButton.SizeChanged += (_, _) => UpdateTitleBarRegions();
         menuBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
         search.SizeChanged += (_, _) => UpdateTitleBarRegions();
 
@@ -408,7 +427,7 @@ public sealed class MainWindow : Window
             return new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
         }
         var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        source.SetRegionRects(NonClientRegionKind.Passthrough, new[] { Rect(menuBar), Rect(palette.TitleBarButton()) });
+        source.SetRegionRects(NonClientRegionKind.Passthrough, new[] { Rect(sidebarToggleButton), Rect(menuBar), Rect(palette.TitleBarButton()) });
     }
 
     public void UpdateChromeTheme()
@@ -420,6 +439,7 @@ public sealed class MainWindow : Window
         try
         {
             titleBarName.Foreground = Ui.TextPrimary;
+            sidebarToggleButton.Foreground = Ui.TextPrimary;
             palette.UpdateTitleBarAppearance();
             var bar = AppWindow.TitleBar;
             bar.ButtonBackgroundColor = Colors.Transparent;
@@ -567,6 +587,13 @@ public sealed class MainWindow : Window
         taskPanel.Element.Opacity = Math.Clamp(visible / (InspectorWidth * 0.65), 0, 1);
     }
 
+    private void UpdateSidebarToggleLabel()
+    {
+        var label = Model.IsSidebarVisible ? "Hide sidebar (Ctrl+S)" : "Show sidebar (Ctrl+S)";
+        ToolTipService.SetToolTip(sidebarToggleButton, label);
+        AutomationProperties.SetName(sidebarToggleButton, label);
+    }
+
     private void UpdateSidebarLayout()
     {
         var open = Model.IsSidebarVisible;
@@ -580,6 +607,7 @@ public sealed class MainWindow : Window
         }
 
         sidebarOpen = open;
+        UpdateSidebarToggleLabel();
         if (isPeeking) Sidebar.Element.PointerExited -= EndPeek;
         var from = Math.Max(sidebarColumn.Width.Value, peekWidth);
         isPeeking = false;
