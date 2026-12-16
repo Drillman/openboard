@@ -92,12 +92,6 @@ public sealed class Presenter
     private async void Show(ContentDialog dialog, string key)
     {
         Prepare(dialog);
-        var kind = key.Split(':')[0];
-        var isDestructive = kind is "delete-project" or "delete-lane" or "delete-task";
-        if (!isDestructive)
-        {
-            AttachDismissHandlers(dialog, dialog.Tag as Func<bool>);
-        }
         current = dialog;
         shownKey = key;
         sheetSession = dialog.Tag as TaskSheet.SheetSession;
@@ -158,9 +152,10 @@ public sealed class Presenter
         dialog.XamlRoot = shell.Root.XamlRoot;
         dialog.RequestedTheme = shell.Root.ActualTheme;
         dialog.Style ??= (Style)Application.Current.Resources["DefaultContentDialogStyle"];
+        AttachDismissHandlers(dialog);
     }
 
-    private void AttachDismissHandlers(ContentDialog dialog, Func<bool>? canBackdropDismiss)
+    private void AttachDismissHandlers(ContentDialog dialog)
     {
         var basePopupCount = 2;
         dialog.PreviewKeyDown += (_, e) =>
@@ -186,6 +181,7 @@ public sealed class Presenter
             basePopupCount = Math.Max(1, popups.Count);
             backdropHandler = (_, e) =>
             {
+                if (!shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick)) return;
                 if (dialog.XamlRoot is { } xamlRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Count > basePopupCount) return;
                 var point = e.GetCurrentPoint(null).Position;
                 var origin = card.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
@@ -200,10 +196,12 @@ public sealed class Presenter
                     dialog.Hide();
                     return;
                 }
-                if (canBackdropDismiss is not null && !canBackdropDismiss()) return;
+                if (dialog.Tag is Func<bool> canBackdropDismiss && !canBackdropDismiss()) return;
                 e.Handled = true;
                 dialog.Hide();
             };
+            dialog.AddHandler(UIElement.PointerPressedEvent, backdropHandler, true);
+            hookedTargets.Add(dialog);
             foreach (var popup in popups)
             {
                 if (popup.Child is { } child && !hookedTargets.Contains(child))
