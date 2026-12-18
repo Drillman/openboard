@@ -9,8 +9,9 @@ A small, native project manager for one person on macOS, Windows, and Linux, wit
 
 <p align="center">
   <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg">Download for Mac</a> ·
-  <a href="#windows">Windows</a> ·
-  <a href="#linux">Linux</a> ·
+  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-windows-x64.zip">Windows x64</a> ·
+  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-windows-arm64.zip">Windows ARM64</a> ·
+  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-linux-x86_64.tar.gz">Linux x86_64</a> ·
   <a href="#build-from-source">Build for Mac</a> ·
   <a href="https://igorsyrbu.github.io/openboard/">Website</a>
 </p>
@@ -105,9 +106,7 @@ build output.
 
 ## Windows
 
-Version 0.1.0 has only Mac downloads. To run the Windows app now, [build from source](#build-from-source-1).
-
-For releases that include Windows, download `OpenBoard-windows-x64.zip` or
+Download `OpenBoard-windows-x64.zip` or
 `OpenBoard-windows-arm64.zip` from
 [Releases](https://github.com/igorsyrbu/openboard/releases), unzip it anywhere, and run
 `OpenBoard.exe`. It needs Windows 10 version 2004 or later (Windows 11 for Mica).
@@ -154,9 +153,7 @@ Pop-Location
 
 The same Rust core with a GTK 4 window, in `linux/`. Ubuntu 24.04 or later (GTK 4.12 or later).
 
-Version 0.1.0 has only Mac downloads. To run the Linux app now, [build from source](#build-from-source-2).
-
-For releases that include Linux, download `OpenBoard-linux-x86_64.tar.gz` from the
+Download `OpenBoard-linux-x86_64.tar.gz` from the
 [Releases page](https://github.com/igorsyrbu/openboard/releases), unpack it, and run
 `./install.sh` in the `OpenBoard` folder.
 
