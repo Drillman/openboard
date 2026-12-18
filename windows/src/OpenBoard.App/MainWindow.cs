@@ -97,6 +97,7 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer backups = new() { Interval = TimeSpan.FromHours(1) };
     private bool renderQueued;
     private bool isPeeking;
+    private bool pointerOverSidebar;
     private readonly DispatcherTimer peekLeave = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private bool hadDraft;
     private bool sidebarOpen;
@@ -193,6 +194,7 @@ public sealed class MainWindow : Window
         sidebarOutline.BorderBrush = sidebarRail.Background = Ui.TextPrimary;
         sidebarToggleButton.Content = sidebarOutline;
         sidebarToggleButton.Id("titlebar-sidebar-toggle");
+        AutomationProperties.SetAcceleratorKey(sidebarToggleButton, "Ctrl+S");
         sidebarToggleButton.Click += (_, _) => Model.ToggleSidebar();
         UpdateSidebarToggle();
         menuBar.Margin = new Thickness(6, 0, 0, 0);
@@ -270,14 +272,32 @@ public sealed class MainWindow : Window
         Grid.SetColumn(pageCard, 1);
         body.Children.Add(pageCard);
 
-        Sidebar.Element.PointerEntered += (_, _) => peekLeave.Stop();
+        Sidebar.Element.KeyDown += (_, e) =>
+        {
+            if (!isPeeking || e.Key != VirtualKey.Escape) return;
+            e.Handled = true;
+            sidebarToggleButton.Focus(FocusState.Keyboard);
+            Peek(false);
+        };
+        Sidebar.Element.LostFocus += (_, _) =>
+        {
+            if (isPeeking && !pointerOverSidebar) peekLeave.Start();
+        };
+        Sidebar.Element.PointerEntered += (_, _) =>
+        {
+            pointerOverSidebar = true;
+            peekLeave.Stop();
+        };
         Sidebar.Element.PointerExited += (_, _) =>
         {
+            pointerOverSidebar = false;
             if (isPeeking) peekLeave.Start();
         };
         peekLeave.Tick += (_, _) =>
         {
             peekLeave.Stop();
+            if (pointerOverSidebar || (SidebarHasFocus() &&
+                FocusManager.GetFocusedElement(Root.XamlRoot) is Control { FocusState: FocusState.Keyboard })) return;
             Peek(false);
         };
         edgePeek.PointerEntered += (_, _) => Peek(true);
@@ -614,6 +634,7 @@ public sealed class MainWindow : Window
     {
         sidebarRail.Width = Model.IsSidebarVisible ? 5 : 1;
         var label = Model.IsSidebarVisible ? "Hide sidebar (Ctrl+S)" : "Show sidebar (Ctrl+S)";
+        AutomationProperties.SetItemStatus(sidebarToggleButton, Model.IsSidebarVisible ? "Expanded" : "Collapsed");
         ToolTipService.SetToolTip(sidebarToggleButton, label);
         AutomationProperties.SetName(sidebarToggleButton, label);
     }
@@ -630,6 +651,7 @@ public sealed class MainWindow : Window
             return;
         }
 
+        if (!open && SidebarHasFocus()) sidebarToggleButton.Focus(FocusState.Keyboard);
         sidebarOpen = open;
         UpdateSidebarToggle();
         peekLeave.Stop();
@@ -655,10 +677,12 @@ public sealed class MainWindow : Window
         var visible = Math.Max(pinnedWidth, peekWidth);
         sidebarColumn.Width = new GridLength(pinnedWidth);
         Sidebar.SetFloating(peekWidth > 0, pageInset);
-        sidebarHost.Width = visible;
+        // Keep the usable width constant, including at the minimum sidebar size.
+        var hostWidth = width + (peekWidth > 0 ? pageInset + 2 * SidebarView.PeekGap : 0);
+        sidebarHost.Width = visible * hostWidth / width;
         sidebarHost.Visibility = visible > 0 ? Visibility.Visible : Visibility.Collapsed;
-        sidebarPosition.X = visible - width;
-        Sidebar.Element.Width = width;
+        sidebarPosition.X = sidebarHost.Width - hostWidth;
+        Sidebar.Element.Width = hostWidth;
         sidebarGrip.Visibility = sidebarOpen && !sidebarMotion.IsRunning ? Visibility.Visible : Visibility.Collapsed;
         edgePeek.Visibility = !sidebarOpen && !sidebarMotion.IsRunning && !isPeeking &&
             Settings.Bool(SettingKey.SidebarAutoHides) ? Visibility.Visible : Visibility.Collapsed;
@@ -766,6 +790,15 @@ public sealed class MainWindow : Window
         RenderNow();
     }
 
+
+    private bool SidebarHasFocus()
+    {
+        if (Root.XamlRoot is not { } root) return false;
+        for (var item = FocusManager.GetFocusedElement(root) as DependencyObject;
+             item is UIElement; item = VisualTreeHelper.GetParent(item))
+            if (item == Sidebar.Element) return true;
+        return false;
+    }
 
     private void Peek(bool show)
     {

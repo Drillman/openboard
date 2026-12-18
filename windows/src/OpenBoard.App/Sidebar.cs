@@ -15,6 +15,7 @@ public sealed class SidebarView
     private readonly MainWindow shell;
     private readonly Grid host = new() { Background = Ui.Transparent };
     private readonly Grid root = new();
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
     private ThemeBackdrop? peekBackdrop;
     private bool floating;
     private readonly Grid pages = new();
@@ -63,27 +64,26 @@ public sealed class SidebarView
 
     public void ShowAdjacent(int step) => Pager.ShowAdjacent(step);
 
+    internal const double PeekGap = 8;
+
     internal void SetFloating(bool show, double pageInset)
     {
-        // Match the top gap relative to the board, above the bottom frame.
-        if (show && (!floating || root.Margin.Bottom != 8 + pageInset))
-            root.Margin = new Thickness(8, 8, 8, 8 + pageInset);
+        // The board starts inside the window frame on the left and ends above it.
+        if (show && (!floating || root.Margin.Bottom != PeekGap + pageInset))
+            root.Margin = new Thickness(pageInset + PeekGap, PeekGap, PeekGap, pageInset + PeekGap);
         if (floating == show) return;
         floating = show;
         if (show)
         {
-            peekBackdrop ??= new ThemeBackdrop(shell);
-            Grid.SetRowSpan(peekBackdrop.Element, 3);
-            root.Children.Insert(0, peekBackdrop.Element);
             root.CornerRadius = new CornerRadius(14);
             root.BorderThickness = new Thickness(1);
-            root.Shadow = new ThemeShadow();
+            root.Shadow = Accessibility.HighContrast ? null : new ThemeShadow();
             root.Translation = new System.Numerics.Vector3(0, 0, 24);
             UpdatePeekTheme();
         }
         else
         {
-            root.Children.Remove(peekBackdrop!.Element);
+            if (peekBackdrop is not null) peekBackdrop.Element.Opacity = 0;
             root.Margin = new Thickness(0);
             root.CornerRadius = new CornerRadius(0);
             root.BorderThickness = new Thickness(0);
@@ -95,9 +95,26 @@ public sealed class SidebarView
 
     private void UpdatePeekTheme()
     {
-        if (!floating || peekBackdrop is null) return;
-        root.Background = Ui.HexBrush(Ui.IsDark ? "#202020" : "#F3F3F3");
+        if (!floating) return;
+        if (Accessibility.HighContrast)
+        {
+            var colors = new Windows.UI.ViewManagement.UISettings();
+            root.Background = Ui.Solid(colors.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background));
+            root.BorderBrush = Ui.Solid(colors.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground));
+            if (peekBackdrop is not null) root.Children.Remove(peekBackdrop.Element);
+            peekBackdrop = null;
+            return;
+        }
+        if (peekBackdrop is null)
+        {
+            peekBackdrop = new ThemeBackdrop(shell);
+            Grid.SetRowSpan(peekBackdrop.Element, 3);
+            root.Children.Insert(0, peekBackdrop.Element);
+        }
+        var dark = shell.Backdrop.SidebarIsDark();
+        root.Background = Ui.HexBrush(dark ? "#202020" : "#F3F3F3");
         root.BorderBrush = Ui.CardStroke;
+        peekBackdrop.Element.Opacity = 1;
         peekBackdrop.Blend = shell.Backdrop.Blend;
         peekBackdrop.Render();
     }
