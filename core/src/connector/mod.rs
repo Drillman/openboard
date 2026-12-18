@@ -60,6 +60,41 @@ pub struct ProjectSaved {
     pub secrets: Vec<String>,
 }
 
+/// What a run asked the person (a `{"question": …}` line). Each choice is one of its actions, which
+/// runs when it's picked; until then the question stays with the last run.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Question {
+    pub title: String,
+    #[serde(default)]
+    pub message: String,
+    pub choices: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub action: String,
+    pub label: String,
+    /// It does something that's hard to take back (the app shows it in red).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub destructive: bool,
+}
+
+impl Question {
+    /// Why it can't be shown: no title, one to three choices, each one of the manifest's actions.
+    pub fn problem(&self, manifest: &Manifest) -> Option<String> {
+        if self.title.trim().is_empty() {
+            return Some("a question needs a title".into());
+        }
+        if self.choices.is_empty() || self.choices.len() > 3 {
+            return Some("a question has one to three choices".into());
+        }
+        self.choices
+            .iter()
+            .find(|choice| !manifest.actions.iter().any(|action| action.id == choice.action))
+            .map(|choice| format!("the choice '{}' isn't one of its actions", choice.action))
+    }
+}
+
 /// How the last run went.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LastRun {
@@ -75,6 +110,9 @@ pub struct LastRun {
     /// The setting the error points at.
     #[serde(default)]
     pub setting: String,
+    /// What it's waiting for the person to choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<Question>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -95,6 +133,7 @@ pub struct Proposal {
     pub new_permissions: Vec<Permission>,
 }
 
+#[derive(Clone)]
 pub struct Connectors {
     root: PathBuf,
     secrets: Secrets,
@@ -113,12 +152,24 @@ impl Connectors {
             return Connectors::at(PathBuf::from(root));
         }
         let name = if cfg!(any(target_os = "macos", windows)) { "Connectors" } else { "connectors" };
+        if is_in_memory(store_path) {
+            // No file for a connector to open, so no folder of its own either: never the working one.
+            return Connectors::at(
+                std::env::temp_dir().join(format!("openboard-in-memory-{}", std::process::id())).join(name),
+            );
+        }
         let parent = Path::new(store_path).parent().map(Path::to_path_buf).unwrap_or_default();
         Connectors::at(parent.join(name))
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The plain file holding some of `id`'s secrets because the system had no password store
+    /// (Linux without Secret Service), so it can be pointed out.
+    pub fn secrets_in_file(&self, id: &str) -> Option<PathBuf> {
+        self.secrets.fallback_holding(id)
     }
 
     pub fn list(&self) -> Result<Vec<Installed>, CoreError> {
@@ -199,37 +250,41 @@ impl Connectors {
         // Settings the new version no longer has go; their secrets too.
         let manifest = &proposal.manifest;
         saved.settings.retain(|key, _| manifest.field(key, false).is_some());
-        for key in saved.secrets.clone() {
-            if manifest.field(&key, false).is_none_or(|field| field.kind != FieldKind::Secret) {
-                self.secrets.delete(&id, &key)?;
-                saved.secrets.retain(|other| *other != key);
-            }
-        }
+        let gone = |key: &String, project: bool| {
+            manifest.field(key, project).is_none_or(|field| field.kind != FieldKind::Secret)
+        };
+        let mut stale: Vec<String> = saved.secrets.iter().filter(|key| gone(key, false)).cloned().collect();
+        saved.secrets.retain(|key| !gone(key, false));
         for (project, chosen) in &mut saved.projects {
             chosen.settings.retain(|key, _| manifest.field(key, true).is_some());
-            for key in chosen.secrets.clone() {
-                if manifest.field(&key, true).is_none_or(|field| field.kind != FieldKind::Secret) {
-                    self.secrets.delete(&id, &format!("{project}/{key}"))?;
-                    chosen.secrets.retain(|other| *other != key);
-                }
-            }
+            stale.extend(chosen.secrets.iter().filter(|key| gone(key, true)).map(|key| format!("{project}/{key}")));
+            chosen.secrets.retain(|key| !gone(key, true));
         }
+        self.secrets.delete_many(&id, &stale)?;
         self.save(&id, &saved)?;
         self.get(&id)
     }
 
-    /// Removes a connector, what the person chose for it, and its secrets.
+    /// Removes a connector, what the person chose for it, and its secrets. What it keeps in the
+    /// store (`connector_state`) is the caller's to clear: this side has no store.
     pub fn remove(&self, id: &str) -> Result<(), CoreError> {
         let installed = self.get(id)?;
-        for key in &installed.saved.secrets {
-            self.secrets.delete(id, key)?;
-        }
-        for (project, chosen) in &installed.saved.projects {
-            for key in &chosen.secrets {
-                self.secrets.delete(id, &format!("{project}/{key}"))?;
-            }
-        }
+        self.secrets.delete_many(id, &all_accounts(&installed.saved))?;
         std::fs::remove_dir_all(&installed.folder)?;
+        Ok(())
+    }
+
+    /// Puts a connector back as it was just after it was added: its settings, secrets, schedule,
+    /// per-project choices, and last run go, and it's off. The permissions agreed to, its files,
+    /// and its log stay. As with `remove`, the caller clears its `connector_state`.
+    pub fn reset(&self, id: &str) -> Result<(), CoreError> {
+        let installed = self.get(id)?;
+        self.secrets.delete_many(id, &all_accounts(&installed.saved))?;
+        self.save(id, &Saved { granted: installed.saved.granted, ..Saved::default() })?;
+        let status = installed.folder.join(OURS).join("status.json");
+        if status.exists() {
+            std::fs::remove_file(status)?;
+        }
         Ok(())
     }
 
@@ -341,6 +396,8 @@ impl Connectors {
         projects: &[(String, String)],
     ) -> Result<(Value, Vec<String>), CoreError> {
         let id = &installed.manifest.id;
+        // One read of the shared item for all of them.
+        let mut stored = self.secrets.get_many(id, &all_accounts(&installed.saved))?;
         let mut secret_values = Vec::new();
         let mut reveal =
             |settings: &Map<String, Value>, secrets: &[String], prefix: &str, fields: &[manifest::Field]| {
@@ -352,7 +409,7 @@ impl Connectors {
                 }
                 all.extend(settings.clone());
                 for key in secrets {
-                    if let Some(value) = self.secrets.get(id, &format!("{prefix}{key}"))? {
+                    if let Some(value) = stored.remove(&format!("{prefix}{key}")) {
                         secret_values.push(value.clone());
                         all.insert(key.clone(), Value::String(value));
                     }
@@ -376,6 +433,15 @@ impl Connectors {
         let input = json!({ "contract": manifest::CONTRACT, "settings": settings, "projects": listed });
         Ok((input, secret_values))
     }
+}
+
+/// The accounts of every secret saved for a connector: its own, and `project/key` per project.
+fn all_accounts(saved: &Saved) -> Vec<String> {
+    let mut accounts = saved.secrets.clone();
+    for (project, chosen) in &saved.projects {
+        accounts.extend(chosen.secrets.iter().map(|key| format!("{project}/{key}")));
+    }
+    accounts
 }
 
 /// Required settings still missing, for the connector and each project it's on for.
@@ -542,6 +608,12 @@ pub fn next_run(installed: &Installed) -> Option<i64> {
         None if schedule.is_cron() => schedule.next_after(now),
         None => Some(now),
     }
+}
+
+/// A store with no file (tests): connectors, which open the store by its path, can't run on it.
+pub fn is_in_memory(store_path: &str) -> bool {
+    let path = store_path.trim();
+    path.is_empty() || path == crate::store::IN_MEMORY
 }
 
 #[cfg(test)]

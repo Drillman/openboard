@@ -111,6 +111,16 @@ public class MarkdownTests
 public class BasicsTests
 {
     [Fact]
+    public void UrgentBadgeTurnsGrayWhenDone()
+    {
+        Assert.Equal(Palette.Hex("red"), Priority.Urgent.UrgentBadgeHex(false));
+        Assert.Equal(Palette.Hex("gray"), Priority.Urgent.UrgentBadgeHex(true));
+        Assert.Equal(Palette.Hex("red"), Priority.High.UrgentBadgeHex(true));
+        Assert.Equal(Palette.Hex("red"), Priority.None.UrgentBadgeHex(true));
+        Assert.Equal(Palette.Hex("red"), Priority.Urgent.Color());
+    }
+
+    [Fact]
     public void DayLabels()
     {
         try
@@ -151,6 +161,83 @@ public class BasicsTests
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public void BoardPrefsStayIndependentPerProject()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openboard-board-prefs-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(folder, "settings.json");
+        try
+        {
+            var settings = AppSettings.Load(path);
+            settings.Set(SettingKey.Appearance, AppAppearance.Dark);
+            settings.UseBoardProject("school");
+            settings.Set(SettingKey.WorkLayout, WorkLayout.List);
+            settings.Set(SettingKey.ShowBacklogColumn, false);
+            settings.Set(SettingKey.Density, CardDensity.Compact);
+            settings.UseBoardProject("main");
+            Assert.Equal(WorkLayout.Kanban, settings.Choice(SettingKey.WorkLayout, WorkLayout.List));
+            Assert.True(settings.Bool(SettingKey.ShowBacklogColumn));
+            Assert.Equal(CardDensity.Comfortable, settings.Choice(SettingKey.Density, CardDensity.Compact));
+            settings.Set(SettingKey.WorkLayout, WorkLayout.Kanban);
+            settings.Set(SettingKey.ShowBacklogColumn, true);
+
+            var again = AppSettings.Load(path);
+            Assert.Equal(AppAppearance.Dark, again.Choice(SettingKey.Appearance, AppAppearance.System));
+            again.UseBoardProject("school");
+            Assert.Equal(WorkLayout.List, again.Choice(SettingKey.WorkLayout, WorkLayout.Kanban));
+            Assert.False(again.Bool(SettingKey.ShowBacklogColumn));
+            Assert.Equal(CardDensity.Compact, again.Choice(SettingKey.Density, CardDensity.Comfortable));
+            again.UseBoardProject("main");
+            Assert.Equal(WorkLayout.Kanban, again.Choice(SettingKey.WorkLayout, WorkLayout.List));
+            Assert.True(again.Bool(SettingKey.ShowBacklogColumn));
+            Assert.Contains("\"boardPrefs\"", File.ReadAllText(path));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void NewProjectsInheritPreviousGlobalBoardPrefs()
+    {
+        var settings = AppSettings.InMemory();
+        settings.Set(SettingKey.WorkLayout, WorkLayout.List);
+        settings.Set(SettingKey.ShowBacklogColumn, false);
+        settings.UseBoardProject("school");
+        Assert.Equal(WorkLayout.List, settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban));
+        Assert.False(settings.Bool(SettingKey.ShowBacklogColumn));
+        settings.Set(SettingKey.WorkLayout, WorkLayout.Kanban);
+        settings.UseBoardProject("main");
+        Assert.Equal(WorkLayout.List, settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban));
+        Assert.False(settings.Bool(SettingKey.ShowBacklogColumn));
+        settings.UseBoardProject("school");
+        Assert.Equal(WorkLayout.Kanban, settings.Choice(SettingKey.WorkLayout, WorkLayout.List));
+    }
+
+    [Fact]
+    public void DoneDisplayDefaultsToExpandedAndStaysPerProject()
+    {
+        var settings = AppSettings.InMemory();
+        Assert.Equal(DoneDisplay.Expanded, settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Hidden));
+        Assert.True(BoardSettings.IsKey(SettingKey.DoneDisplay));
+
+        settings.UseBoardProject("obd");
+        settings.Set(SettingKey.DoneDisplay, DoneDisplay.Collapsed);
+        Assert.Equal(DoneDisplay.Collapsed, settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Expanded));
+
+        settings.UseBoardProject("other");
+        Assert.Equal(DoneDisplay.Expanded, settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed));
+        settings.Set(SettingKey.DoneDisplay, DoneDisplay.Hidden);
+        Assert.Equal(DoneDisplay.Hidden, settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Expanded));
+
+        settings.UseBoardProject("obd");
+        Assert.Equal(DoneDisplay.Collapsed, settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Expanded));
+
+        Assert.Contains(SettingEntry.Matching("collapse"), entry => entry.Id == SettingKey.DoneDisplay);
+        Assert.Contains(SettingEntry.Matching("settled"), entry => entry.Id == SettingKey.DoneDisplay);
     }
 
     [Fact]

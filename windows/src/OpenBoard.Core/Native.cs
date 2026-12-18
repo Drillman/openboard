@@ -26,9 +26,6 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "ob_default_store_path")]
     private static partial IntPtr ob_default_store_path();
 
-    [LibraryImport(Library, EntryPoint = "ob_adopt_previous_data", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int ob_adopt_previous_data(string path);
-
     [LibraryImport(Library, EntryPoint = "ob_guide")]
     private static partial IntPtr ob_guide();
 
@@ -81,6 +78,32 @@ internal static partial class Native
         return StoreHandle.Wrap(raw);
     }
 
+    public delegate T SpanParser<out T>(ReadOnlySpan<byte> utf8);
+
+    public static T Call<T>(StoreHandle handle, string method, string? arguments, SpanParser<T> parse)
+    {
+        if (handle.IsClosed || handle.IsInvalid)
+        {
+            throw new CoreException(CoreErrorKind.Storage, "The store is closed.");
+        }
+        var raw = ob_store_call(handle, method, arguments);
+        if (raw == IntPtr.Zero)
+        {
+            throw new CoreException(CoreErrorKind.Storage, "The store gave no answer.");
+        }
+        try
+        {
+            unsafe
+            {
+                return parse(MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)raw));
+            }
+        }
+        finally
+        {
+            ob_string_free(raw);
+        }
+    }
+
     public static string Call(StoreHandle handle, string method, string? arguments)
     {
         if (handle.IsClosed || handle.IsInvalid)
@@ -91,8 +114,6 @@ internal static partial class Native
     }
 
     public static string DefaultStorePath() => Take(ob_default_store_path()) ?? "";
-
-    public static bool AdoptPreviousData(string path) => ob_adopt_previous_data(path) == 1;
 
     public static string Guide() => Take(ob_guide()) ?? "";
 
