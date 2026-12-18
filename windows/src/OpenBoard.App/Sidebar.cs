@@ -13,7 +13,7 @@ namespace OpenBoard.App;
 public sealed class SidebarView
 {
     private readonly MainWindow shell;
-    private readonly Grid root = new();
+    private readonly Grid root = new() { Background = Ui.Transparent };
     private readonly Grid pages = new();
     private readonly Grid spaceBar = new() { Height = 52 };
     private readonly StackPanel homeArea = new() { Margin = new Thickness(8, 4, 8, 4) };

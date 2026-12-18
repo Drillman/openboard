@@ -254,6 +254,7 @@ public sealed class MainWindow : Window
         inspectorHost.Children.Add(taskPanel.Element);
         Grid.SetColumn(inspectorHost, 1);
         pageGrid.Children.Add(inspectorHost);
+        pageCard.SizeChanged += (_, _) => UpdatePeekClip();
         pageCard.Child = pageGrid;
         pageCard.BorderThickness = new Thickness(1);
         Grid.SetColumn(pageCard, 1);
@@ -650,6 +651,20 @@ public sealed class MainWindow : Window
         edgePeek.Visibility = !sidebarOpen && !sidebarMotion.IsRunning && !isPeeking &&
             Settings.Bool(SettingKey.SidebarAutoHides) ? Visibility.Visible : Visibility.Collapsed;
         pageCard.Margin = new Thickness(pageInset * (1 - pinnedWidth / width), 0, pageInset, pageInset);
+        UpdatePeekClip();
+    }
+
+    // Reveal the original window tint and grain without moving the board under the pointer.
+    private void UpdatePeekClip()
+    {
+        var covered = Math.Max(0, peekWidth - pageCard.Margin.Left);
+        if (covered == 0)
+        {
+            if (pageCard.Clip is not null) pageCard.Clip = null;
+            return;
+        }
+        pageCard.Clip ??= new RectangleGeometry();
+        pageCard.Clip.Rect = new Windows.Foundation.Rect(covered, 0, Math.Max(0, pageCard.ActualWidth - covered), pageCard.ActualHeight);
     }
 
     internal double SidebarVisibleWidth => Math.Max(peekWidth, sidebarColumn.Width.Value);
