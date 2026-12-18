@@ -34,9 +34,17 @@ public sealed class MainWindow : Window
     private readonly Grid titleBar = new() { Height = 48 };
     // SemiBold, so the wordmark doesn't read as another menu and still matches the rest of the Windows UI. Same weight in both themes.
     private readonly TextBlock titleBarName = Ui.Text("OpenBoard", 14, FontWeights.SemiBold).Margin(0, 0, 12, 0);
+    private readonly Border sidebarOutline = new()
+    {
+        Width = 17, Height = 14, BorderThickness = new Thickness(1.25), CornerRadius = new CornerRadius(3),
+    };
+    private readonly Border sidebarRail = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2),
+        CornerRadius = new CornerRadius(1),
+    };
     private readonly Button sidebarToggleButton = new()
     {
-        Content = Ui.Icon("\uE89F", 14),
         Width = 32,
         Height = 32,
         Padding = new Thickness(0),
@@ -181,9 +189,12 @@ public sealed class MainWindow : Window
         Grid.SetRowSpan(Backdrop.Element, 2);
 
         var icon = new Image { Width = 16, Height = 16, Source = AppIcon.Source(Settings), Margin = new Thickness(16, 0, 10, 0) };
+        sidebarOutline.Child = sidebarRail;
+        sidebarOutline.BorderBrush = sidebarRail.Background = Ui.TextPrimary;
+        sidebarToggleButton.Content = sidebarOutline;
         sidebarToggleButton.Id("titlebar-sidebar-toggle");
         sidebarToggleButton.Click += (_, _) => Model.ToggleSidebar();
-        UpdateSidebarToggleLabel();
+        UpdateSidebarToggle();
         menuBar.Margin = new Thickness(6, 0, 0, 0);
         menuBar.VerticalAlignment = VerticalAlignment.Center;
         menuBar.Id("menu-bar");
@@ -254,7 +265,6 @@ public sealed class MainWindow : Window
         inspectorHost.Children.Add(taskPanel.Element);
         Grid.SetColumn(inspectorHost, 1);
         pageGrid.Children.Add(inspectorHost);
-        pageCard.SizeChanged += (_, _) => UpdatePeekClip();
         pageCard.Child = pageGrid;
         pageCard.BorderThickness = new Thickness(1);
         Grid.SetColumn(pageCard, 1);
@@ -452,7 +462,7 @@ public sealed class MainWindow : Window
         try
         {
             titleBarName.Foreground = Ui.TextPrimary;
-            sidebarToggleButton.Foreground = Ui.TextPrimary;
+            sidebarOutline.BorderBrush = sidebarRail.Background = Ui.TextPrimary;
             palette.UpdateTitleBarAppearance();
             var bar = AppWindow.TitleBar;
             bar.ButtonBackgroundColor = Colors.Transparent;
@@ -600,8 +610,9 @@ public sealed class MainWindow : Window
         taskPanel.Element.Opacity = Math.Clamp(visible / (InspectorWidth * 0.65), 0, 1);
     }
 
-    private void UpdateSidebarToggleLabel()
+    private void UpdateSidebarToggle()
     {
+        sidebarRail.Width = Model.IsSidebarVisible ? 5 : 1;
         var label = Model.IsSidebarVisible ? "Hide sidebar (Ctrl+S)" : "Show sidebar (Ctrl+S)";
         ToolTipService.SetToolTip(sidebarToggleButton, label);
         AutomationProperties.SetName(sidebarToggleButton, label);
@@ -620,7 +631,7 @@ public sealed class MainWindow : Window
         }
 
         sidebarOpen = open;
-        UpdateSidebarToggleLabel();
+        UpdateSidebarToggle();
         peekLeave.Stop();
         var from = Math.Max(sidebarColumn.Width.Value, peekWidth);
         isPeeking = false;
@@ -643,6 +654,7 @@ public sealed class MainWindow : Window
     {
         var visible = Math.Max(pinnedWidth, peekWidth);
         sidebarColumn.Width = new GridLength(pinnedWidth);
+        Sidebar.SetFloating(peekWidth > 0, pageInset);
         sidebarHost.Width = visible;
         sidebarHost.Visibility = visible > 0 ? Visibility.Visible : Visibility.Collapsed;
         sidebarPosition.X = visible - width;
@@ -651,20 +663,6 @@ public sealed class MainWindow : Window
         edgePeek.Visibility = !sidebarOpen && !sidebarMotion.IsRunning && !isPeeking &&
             Settings.Bool(SettingKey.SidebarAutoHides) ? Visibility.Visible : Visibility.Collapsed;
         pageCard.Margin = new Thickness(pageInset * (1 - pinnedWidth / width), 0, pageInset, pageInset);
-        UpdatePeekClip();
-    }
-
-    // Reveal the original window tint and grain without moving the board under the pointer.
-    private void UpdatePeekClip()
-    {
-        var covered = Math.Max(0, peekWidth - pageCard.Margin.Left);
-        if (covered == 0)
-        {
-            if (pageCard.Clip is not null) pageCard.Clip = null;
-            return;
-        }
-        pageCard.Clip ??= new RectangleGeometry();
-        pageCard.Clip.Rect = new Windows.Foundation.Rect(covered, 0, Math.Max(0, pageCard.ActualWidth - covered), pageCard.ActualHeight);
     }
 
     internal double SidebarVisibleWidth => Math.Max(peekWidth, sidebarColumn.Width.Value);
@@ -776,7 +774,7 @@ public sealed class MainWindow : Window
         var width = SidebarWidth;
         var target = show ? width : 0;
         if (!sidebarMotion.IsRunning) sidebarMotion.Snap(peekWidth);
-        sidebarMotion.AnimateTo(target, SpringParameters.Snappy, value =>
+        sidebarMotion.AnimateTo(target, SpringParameters.Panel, value =>
         {
             peekWidth = Math.Clamp(value, 0, width);
             LayoutSidebar(0, width);

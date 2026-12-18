@@ -13,7 +13,10 @@ namespace OpenBoard.App;
 public sealed class SidebarView
 {
     private readonly MainWindow shell;
-    private readonly Grid root = new() { Background = Ui.Transparent };
+    private readonly Grid host = new() { Background = Ui.Transparent };
+    private readonly Grid root = new();
+    private ThemeBackdrop? peekBackdrop;
+    private bool floating;
     private readonly Grid pages = new();
     private readonly Grid spaceBar = new() { Height = 52 };
     private readonly StackPanel homeArea = new() { Margin = new Thickness(8, 4, 8, 4) };
@@ -26,7 +29,7 @@ public sealed class SidebarView
     private string? lastSidebarKey;
 
     public SidebarPager Pager { get; }
-    public FrameworkElement Element => root;
+    public FrameworkElement Element => host;
     internal Brush PrimaryInk => primaryInk;
     internal Brush SecondaryInk => secondaryInk;
     private AppModel Model => shell.Model;
@@ -54,13 +57,54 @@ public sealed class SidebarView
         root.Children.Add(pages);
         Grid.SetRow(spaceBar, 2);
         root.Children.Add(spaceBar);
+        host.Children.Add(root);
         root.Id("sidebar");
     }
 
     public void ShowAdjacent(int step) => Pager.ShowAdjacent(step);
 
+    internal void SetFloating(bool show, double pageInset)
+    {
+        // Match the top gap relative to the board, above the bottom frame.
+        if (show && (!floating || root.Margin.Bottom != 8 + pageInset))
+            root.Margin = new Thickness(8, 8, 8, 8 + pageInset);
+        if (floating == show) return;
+        floating = show;
+        if (show)
+        {
+            peekBackdrop ??= new ThemeBackdrop(shell);
+            Grid.SetRowSpan(peekBackdrop.Element, 3);
+            root.Children.Insert(0, peekBackdrop.Element);
+            root.CornerRadius = new CornerRadius(14);
+            root.BorderThickness = new Thickness(1);
+            root.Shadow = new ThemeShadow();
+            root.Translation = new System.Numerics.Vector3(0, 0, 24);
+            UpdatePeekTheme();
+        }
+        else
+        {
+            root.Children.Remove(peekBackdrop!.Element);
+            root.Margin = new Thickness(0);
+            root.CornerRadius = new CornerRadius(0);
+            root.BorderThickness = new Thickness(0);
+            root.Background = null;
+            root.Shadow = null;
+            root.Translation = System.Numerics.Vector3.Zero;
+        }
+    }
+
+    private void UpdatePeekTheme()
+    {
+        if (!floating || peekBackdrop is null) return;
+        root.Background = Ui.HexBrush(Ui.IsDark ? "#202020" : "#F3F3F3");
+        root.BorderBrush = Ui.CardStroke;
+        peekBackdrop.Blend = shell.Backdrop.Blend;
+        peekBackdrop.Render();
+    }
+
     public void ApplyTheme()
     {
+        UpdatePeekTheme();
         var dark = shell.Backdrop.SidebarIsDark();
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         primaryInk.Color = dark ? Ui.Argb(0xFF, 0xFF, 0xFF, 0xFF) : Ui.Argb(0xE4, 0, 0, 0);
