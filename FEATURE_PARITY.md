@@ -138,7 +138,7 @@ Headline gaps:
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ❌ dimmed fences, single mono style |
 | Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ❌ |
 | ⌘B / ⌘I wrap selection | ✅ (⌘B bold, ⌘I italic) | ✅ Ctrl+B/I | ◐ Ctrl+B/I, toggles off when the selection includes the marks; does nothing without a selection (macOS/Windows insert an empty pair) |
-| Editor grows with text then scrolls | ✅ between min/max heights | ◐ grows in panel; capped with scroll in sheet | ◐ panel: fills the remaining height and scrolls; new-item dialog grows uncapped |
+| Editor grows with text then scrolls | ✅ between min/max heights; in the panel down to its bottom | ◐ grows in panel; capped with scroll in sheet | ◐ panel: fills the remaining height and scrolls; new-item dialog grows uncapped |
 
 ## 6. Home, overview, filters, modules, labels, pins
 
