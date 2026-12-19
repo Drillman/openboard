@@ -428,6 +428,7 @@ foreach ($theme in @('light', 'dark')) {
         Wait 'panel-attachments'
         Ui scroll-into-view 'panel-attachments' | Out-Null
         Wait 'panel-attachments-empty'
+        Ui scroll-into-view 'panel-attachments-empty' | Out-Null
         Shot 'attachments-empty'
 
         $storeDir = Split-Path $script:store

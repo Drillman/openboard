@@ -718,7 +718,7 @@ public sealed class TaskPanel
                 Child = Ui.Row(6,
                     Ui.Icon("\uE723", 12, Ui.TextTertiary),
                     Ui.Text("Drop files here or click + to attach", 12, null, Ui.TextTertiary)),
-            }.Id("panel-attachments-empty");
+            }.Id("panel-attachments-empty", "Drop files here or click + to attach");
             attachments.Children.Add(empty);
             return;
         }
@@ -770,7 +770,7 @@ public sealed class TaskPanel
                 Background = Ui.CardBackgroundSecondary,
                 Padding = new Thickness(6, 5, 4, 5),
                 Child = Ui.Columns("auto,*,auto", thumbBox, meta, actions),
-            }.Id($"panel-attachment-{item.Id}");
+            }.Id($"panel-attachment-{item.Id}", missing ? $"{item.Filename}, missing file" : item.Filename);
             attachments.Children.Add(row);
 
             if (!missing && isImage && targetPath is not null)
