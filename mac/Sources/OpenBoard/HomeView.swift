@@ -14,7 +14,7 @@ struct HomeView: View {
     }
 
     private var dueThisWeek: [TaskItem] {
-        let horizon = Day.string(daysFromToday: 7)
+        let horizon = Day.endOfWeek()
         return open
             .filter { task in task.dueDate.map { !Day.isOverdue($0) && $0 <= horizon } ?? false }
             .sorted { ($0.dueDate ?? "") < ($1.dueDate ?? "") }
