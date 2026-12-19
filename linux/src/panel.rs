@@ -315,8 +315,8 @@ pub fn build(app: &A) {
         let due = gtk::Entry::new();
         due.set_text(task.due_date.as_deref().unwrap_or(""));
         due.set_placeholder_text(Some("YYYY-MM-DD"));
-        due.set_max_width_chars(11);
-        due.set_width_chars(11);
+        due.set_max_width_chars(14);
+        due.set_width_chars(14);
         due.set_valign(gtk::Align::Center);
         let save_due = {
             let (a, tid) = (app.clone(), id.clone());
