@@ -40,17 +40,17 @@ fn line_spans(line: &[char], in_fence: &mut bool) -> Vec<Span> {
         from = indent + 2;
     } else if rest.len() >= 3 && rest.iter().all(|c| *c == '-') {
         return vec![(0, n, "dim")];
-    } else if starts("- ") || starts("* ") || starts("+ ") {
-        spans.push((indent, indent + 1, "dim"));
-        from = indent + 2;
-        let done = starts("- [x] ") || starts("- [X] ");
-        if done || starts("- [ ] ") {
-            spans.push((indent + 2, indent + 5, "code"));
-            from = indent + 6;
+    } else if let Some(prefix) = list_prefix(line) {
+        if matches!(rest.first(), Some('-' | '*' | '+')) {
+            spans.push((indent, indent + 1, "dim"));
         }
-        if done {
-            spans.push((from, n, "strike"));
-            spans.push((from, n, "dim"));
+        from = prefix;
+        if line[..prefix].ends_with(&[']', ' ']) {
+            spans.push((prefix - 4, prefix - 1, "checkbox"));
+            if line[prefix - 3] != ' ' {
+                spans.push((from, n, "strike"));
+                spans.push((from, n, "dim"));
+            }
         }
     }
     inline(line, from, &mut spans);
@@ -188,6 +188,7 @@ pub fn attach(view: &gtk::TextView) {
         gtk::TextTag::builder().name("italic").style(pango::Style::Italic),
         gtk::TextTag::builder().name("strike").strikethrough(true),
         gtk::TextTag::builder().name("code").family("monospace").background_rgba(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.18)),
+        gtk::TextTag::builder().name("checkbox").family("monospace").weight(700).underline(pango::Underline::Single),
         gtk::TextTag::builder().name("quote").style(pango::Style::Italic).left_margin(14).foreground_rgba(&gray),
         gtk::TextTag::builder().name("link").underline(pango::Underline::Single),
         gtk::TextTag::builder().name("dim").foreground_rgba(&gray),
@@ -213,6 +214,39 @@ pub fn attach(view: &gtk::TextView) {
     let target = view.clone();
     focus.connect_leave(move |_| restyle(&target, false));
     view.add_controller(focus);
+
+    // Only rendered list markers carry this tag. Code samples and ordinary brackets stay editable.
+    let click = gtk::GestureClick::new();
+    click.set_button(gdk::BUTTON_PRIMARY);
+    click.connect_released(|gesture, presses, x, y| {
+        let Some(view) = gesture.widget().and_downcast::<gtk::TextView>() else { return };
+        let buffer = view.buffer();
+        if presses != 1
+            || !view.is_editable()
+            || buffer.has_selection()
+            || gesture.current_event_state().intersects(gtk::accelerator_get_default_mod_mask())
+        {
+            return;
+        }
+        let (x, y) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some((mut start, _)) = view.iter_at_position(x, y) else { return };
+        let Some(tag) = buffer.tag_table().lookup("checkbox") else { return };
+        if !start.has_tag(&tag) {
+            return;
+        }
+        if !start.starts_tag(Some(&tag)) {
+            start.backward_to_tag_toggle(Some(&tag));
+        }
+        start.forward_char();
+        let replacement = if start.char() == ' ' { "x" } else { " " };
+        let mut end = start;
+        end.forward_char();
+        buffer.begin_user_action();
+        buffer.delete(&mut start, &mut end);
+        buffer.insert(&mut start, replacement);
+        buffer.end_user_action();
+    });
+    view.add_controller(click);
 
     let keys = gtk::EventControllerKey::new();
     let target = buffer.clone();
@@ -266,8 +300,20 @@ mod tests {
     }
 
     #[test]
+    fn checkbox_targets_are_confined_to_list_markers() {
+        assert!(spans("  + [ ] iş").contains(&(4, 7, "checkbox")));
+        assert!(spans("* [X] done").contains(&(6, 10, "strike")));
+        assert!(spans("12. [x] test").contains(&(4, 7, "checkbox")));
+        for line in ["[ ] plain", "- [a] text", "- [x]word", "`- [ ] example`"] {
+            assert!(spans(line).iter().all(|span| span.2 != "checkbox"));
+        }
+        let mut fence = true;
+        assert_eq!(line_spans(&"- [ ] code".chars().collect::<Vec<_>>(), &mut fence), vec![(0, 10, "code")]);
+    }
+
+    #[test]
     fn checklists_and_fences() {
-        assert_eq!(spans("- [x] done"), vec![(0, 1, "dim"), (2, 5, "code"), (6, 10, "strike"), (6, 10, "dim")]);
+        assert_eq!(spans("- [x] done"), vec![(0, 1, "dim"), (2, 5, "checkbox"), (6, 10, "strike"), (6, 10, "dim")]);
         let mut fence = false;
         let lines = ["```rust", "let a = *b*;", "```", "*c*"];
         let tags: Vec<Vec<&str>> = lines
