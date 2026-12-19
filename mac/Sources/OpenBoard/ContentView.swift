@@ -7,6 +7,7 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.sidebarWidth) private var sidebarWidth = Sidebar.defaultWidth
+    @AppStorage(SettingKey.taskPanelWidth) private var taskPanelWidth = TaskPanel.defaultWidth
     @AppStorage(SettingKey.pageFrame) private var showsFrame = true
     @AppStorage(SettingKey.pageFrameWidth) private var frameWidth = PageFrame.defaultWidth
     @AppStorage(SettingKey.pageCornerRadius) private var cornerRadius = PageFrame.defaultCornerRadius
@@ -14,6 +15,7 @@ struct ContentView: View {
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
     @ViewState private var isFullScreen = false
     @ViewState private var isPeeking = false
+    @ViewState private var windowWidth: CGFloat = 0
 
     private var inset: CGFloat {
         guard showsFrame, !(isFullScreen && inFullScreen == .hide) else { return 0 }
@@ -23,6 +25,7 @@ struct ContentView: View {
     var body: some View {
         let inset = inset
         let width = sidebarWidth.clamped(to: Sidebar.widths)
+        let panelWidths = TaskPanel.widths(room: windowWidth - (model.isSidebarVisible ? width : 0) - 2 * inset)
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 if model.isSidebarVisible {
@@ -32,8 +35,8 @@ struct ContentView: View {
                             // On the page's left edge, where the line reads as the edge being dragged.
                             // The handle's trailing edge starts on the sidebar's; move its middle line
                             // past the frame onto the page's edge.
-                            SidebarResizeHandle(width: $sidebarWidth, verticalInset: inset + cornerRadius)
-                                .offset(x: inset + SidebarResizeHandle.hitWidth / 2)
+                            ResizeHandle(width: $sidebarWidth, widths: Sidebar.widths, verticalInset: inset + cornerRadius)
+                                .offset(x: inset + ResizeHandle.hitWidth / 2)
                         }
                         .transition(.move(edge: .leading))
                         .zIndex(1)
@@ -41,6 +44,12 @@ struct ContentView: View {
                 PageCard(model: model, inset: inset, cornerRadius: cornerRadius)
                 if model.showsInspector, let task = model.selectedTask {
                     TaskPanel(model: model, task: task)
+                        .frame(width: taskPanelWidth.clamped(to: panelWidths))
+                        .overlay(alignment: .leading) {
+                            // On the page's right edge, like the sidebar's handle on its left edge.
+                            ResizeHandle(width: $taskPanelWidth, widths: panelWidths, edge: .leading, verticalInset: inset + cornerRadius)
+                                .offset(x: -(inset + ResizeHandle.hitWidth / 2))
+                        }
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -69,6 +78,7 @@ struct ContentView: View {
         .background(MainWindowSetup())
         .background { WindowBackground(model: model) }
         .ignoresSafeArea()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .overlay {
             if model.isSearching {
                 SearchPalette(model: model)
@@ -218,12 +228,15 @@ private struct PageCard: View {
     }
 }
 
-/// Drags the sidebar's inner edge to resize it. A thin line shows where to grab while the pointer is
-/// on it or a drag is under way.
-private struct SidebarResizeHandle: View {
+/// Drags a side column's inner edge (the sidebar's, the task panel's) to resize it. A thin line shows
+/// where to grab while the pointer is on it or a drag is under way.
+private struct ResizeHandle: View {
     /// How wide the area that takes the drag is; the line runs down its middle.
     static let hitWidth: CGFloat = 9
     @Binding var width: Double
+    let widths: ClosedRange<Double>
+    /// The column's edge the handle sits on: dragging away from the column widens it.
+    var edge: HorizontalEdge = .trailing
     /// Keeps the line on the straight part of the page's edge, clear of its rounded corners.
     var verticalInset: CGFloat = 12
     @ViewState private var startWidth: Double?
@@ -249,11 +262,12 @@ private struct SidebarResizeHandle: View {
                 .onChanged { value in
                     let start = startWidth ?? width
                     startWidth = start
-                    width = (start + value.translation.width).clamped(to: Sidebar.widths)
+                    let delta = edge == .trailing ? value.translation.width : -value.translation.width
+                    width = (start + delta).clamped(to: widths)
                 }
                 .onEnded { _ in startWidth = nil }
         )
-        .help("Drag to resize the sidebar")
+        .help(edge == .trailing ? "Drag to resize the sidebar" : "Drag to resize the panel")
     }
 }
 

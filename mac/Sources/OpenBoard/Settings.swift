@@ -29,6 +29,7 @@ enum SettingKey {
     static let themeTint = "themeTint"
     static let sidebarShowsPlanning = "sidebarShowsPlanning"
     static let sidebarWidth = "sidebarWidth"
+    static let taskPanelWidth = "taskPanelWidth"
     static let foldedSidebarSections = "foldedSidebarSections"
     static let sidebarAutoHides = "sidebarAutoHides"
     static let cardStyle = "cardStyle"
@@ -64,6 +65,7 @@ enum SettingKey {
             themeTint: ThemeTint.window.rawValue,
             sidebarShowsPlanning: true,
             sidebarWidth: Sidebar.defaultWidth,
+            taskPanelWidth: TaskPanel.defaultWidth,
             foldedSidebarSections: "",
             sidebarAutoHides: true,
             cardStyle: SurfaceStyle.glass.rawValue,

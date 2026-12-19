@@ -23,14 +23,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (122 feature rows; a cell's first
+Counts generated mechanically from the tables below (124 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 99 | 11 | 13 | 123 |
-| Windows | 79 | 25 | 19 | 123 |
-| Linux | 28 | 49 | 46 | 123 |
+| macOS | 100 | 11 | 13 | 124 |
+| Windows | 79 | 25 | 20 | 124 |
+| Linux | 28 | 49 | 47 | 124 |
 
 Headline gaps:
 
@@ -116,6 +116,7 @@ Headline gaps:
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
 | Inspector panel with Details/History tabs | ✅ 330pt right-side panel, Board tab (Kanban or List) | ✅ 356px column, Board tab (Kanban or List) | ✅ 360px column beside the page |
+| Inspector panel resize by dragging its edge | ✅ from 300pt until the page has 400pt left, persisted | ❌ fixed 356px | ❌ fixed 360px |
 | Expand panel to full edit sheet (⌘O) | ✅ | ✅ Ctrl+O | ❌ no expand sheet anywhere |
 | Title/notes autosave with dirty indicator | ✅ 2s pause, Return, blur, or ✓ | ✅ 2s pause, ✓ buttons, Return, blur | ◐ Return or focus-leave only (title, notes, due); no ✓, no timer |
 | Status/Type/Priority/Module editing in panel | ✅ status moves task to top of lane | ✅ status moves task to top of lane | ✅ status moves task to end of lane |

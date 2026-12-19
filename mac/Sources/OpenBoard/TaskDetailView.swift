@@ -15,7 +15,16 @@ struct TaskPanel: View {
         case history = "History"
     }
 
-    static let width: CGFloat = 330
+    static let defaultWidth = 330.0
+    static let minWidth = 300.0
+    /// The page keeps at least this much beside the panel, so the board never disappears behind it.
+    static let minPageWidth = 400.0
+
+    /// How wide the panel can be dragged (by its left edge) when `room` is the window's width less the
+    /// sidebar and the page frame.
+    static func widths(room: Double) -> ClosedRange<Double> {
+        minWidth...max(minWidth, room - minPageWidth)
+    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -57,7 +66,6 @@ struct TaskPanel: View {
                 TaskHistoryView(model: model, task: task)
             }
         }
-        .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, model.spaceScheme(tint: tint) ?? systemScheme)
         .onExitCommand { model.selectedTaskID = nil }
