@@ -443,8 +443,8 @@ foreach ($theme in @('light', 'dark')) {
         [IO.File]::WriteAllBytes((Join-Path $attDir $txtKey), $txtBytes)
 
         $exportPath = Join-Path $storeDir 'attachments-seed.json'
-        $out = & $command --store $script:store export $exportPath 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) { throw "export failed: $out" }
+        $cliOut = & $command --store $script:store export $exportPath 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "export failed: $cliOut" }
         $doc = Get-Content $exportPath -Raw | ConvertFrom-Json
         $webProject = @($doc.projects | Where-Object { $_.key -eq 'WEB' })[0]
         if (-not $webProject) { throw 'could not find WEB project in export' }
@@ -466,8 +466,8 @@ foreach ($theme in @('light', 'dark')) {
             }
         )
         $doc | ConvertTo-Json -Depth 20 | Set-Content -Path $exportPath -Encoding UTF8
-        $out = & $command --store $script:store import $exportPath --replace --yes 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) { throw "import failed: $out" }
+        $cliOut = & $command --store $script:store import $exportPath --replace --yes 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "import failed: $cliOut" }
 
         Start-Sleep -Seconds 2
         Invoke-Ui 'card-WEB-7'
