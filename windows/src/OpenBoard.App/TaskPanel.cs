@@ -13,6 +13,7 @@ public sealed class TaskPanel
     private static readonly TimeSpan TypingPause = TimeSpan.FromSeconds(2);
 
     private readonly MainWindow shell;
+    private readonly StackPanel commit = new() { Spacing = 6 };
     private readonly Grid root = new() { Padding = new Thickness(12, 12, 12, 0) };
     private readonly SelectorBar tabs = new();
     private readonly SelectorBarItem detailsTab = new() { Text = "Details" };
@@ -170,7 +171,7 @@ public sealed class TaskPanel
         var linksGroup = Ui.Column(6,
             Ui.Columns("*,auto", Ui.BodyStrong("Links"), addLink),
             links);
-        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), Group(linksGroup), Group(dates));
+        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), Group(linksGroup), Group(commit), Group(dates));
         details.Padding = new Thickness(0, 10, 0, 16);
         detailsScroll.Content = details;
         Grid.SetRow(detailsScroll, 1);
@@ -327,6 +328,7 @@ public sealed class TaskPanel
             ToolTipService.SetToolTip(module, selectedModuleName ?? "No module");
             due.Date = Day.Date(task.DueDate) is { } date ? new DateTimeOffset(date) : null;
             clearDue.Visibility = task.DueDate is null ? Visibility.Collapsed : Visibility.Visible;
+            GitDialogs.RenderCommit(shell, commit, task);
             RenderLabels(task);
             RenderAgent(task);
             RenderLinks(task);
