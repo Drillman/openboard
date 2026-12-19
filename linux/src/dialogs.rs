@@ -130,7 +130,9 @@ pub fn new_task(app: &A, lane: Option<String>) {
     title.set_placeholder_text(Some("Title"));
     body.append(&title);
     let notes = gtk::TextView::new();
-    crate::markdown::attach(&notes);
+    let copy_code = crate::markdown::attach(&notes);
+    copy_code.set_halign(gtk::Align::End);
+    body.append(&copy_code);
     notes.set_wrap_mode(gtk::WrapMode::WordChar);
     notes.add_css_class("ob-notes");
     notes.set_size_request(-1, 110);

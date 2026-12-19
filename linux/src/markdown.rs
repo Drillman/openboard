@@ -3,6 +3,8 @@
 //! fenced and inline code, rules, bold, italic, strikethrough, links. Ctrl B and Ctrl I wrap the
 //! selection.
 
+mod code;
+
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -22,10 +24,10 @@ fn line_spans(line: &[char], in_fence: &mut bool) -> Vec<Span> {
     let starts = |text: &str| rest.len() >= text.len() && rest.iter().zip(text.chars()).all(|(a, b)| *a == b);
     if starts("```") {
         *in_fence = !*in_fence;
-        return vec![(0, n, "code"), (0, n, "dim")];
+        return vec![(0, n, "block"), (0, n, "dim")];
     }
     if *in_fence {
-        return vec![(0, n, "code")];
+        return vec![(0, n, "block")];
     }
     let mut spans = Vec::new();
     let mut from = 0;
@@ -124,11 +126,15 @@ fn inline(line: &[char], from: usize, spans: &mut Vec<Span>) {
     }
 }
 
-fn restyle(view: &gtk::TextView, focused: bool) {
+fn restyle(view: &gtk::TextView, focused: bool, copy: &gtk::Button) {
     let buffer = view.buffer();
     let (start, end) = buffer.bounds();
     buffer.remove_all_tags(&start, &end);
-    let caret = focused.then(|| buffer.iter_at_mark(&buffer.get_insert()).line());
+    let current = buffer.iter_at_mark(&buffer.get_insert()).line();
+    let caret = focused.then_some(current);
+    let mut language = String::new();
+    let mut has_code = false;
+    let mut active = false;
     let mut in_fence = false;
     for (number, line) in buffer.text(&start, &end, true).split('\n').enumerate() {
         let chars: Vec<char> = line.chars().collect();
@@ -148,7 +154,18 @@ fn restyle(view: &gtk::TextView, focused: bool) {
             }
             buffer.apply_tag_by_name(&hanging_tag(&buffer, layout.pixel_size().0), &from, &to);
         }
-        for (from, to, tag) in line_spans(&chars, &mut in_fence) {
+        let inside = in_fence;
+        let mut spans = line_spans(&chars, &mut in_fence);
+        if inside || in_fence {
+            has_code = true;
+            active |= number as i32 == current;
+            if let Some(info) = code::fence(line) {
+                language = info.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+            } else {
+                code::highlight(&chars, &language, &mut spans);
+            }
+        }
+        for (from, to, tag) in spans {
             if from >= to || (tag == "hide" && caret == Some(number as i32)) {
                 continue;
             }
@@ -161,6 +178,20 @@ fn restyle(view: &gtk::TextView, focused: bool) {
             }
         }
     }
+    copy.set_visible(has_code);
+    copy.set_sensitive(active);
+}
+
+fn copy_block(view: &gtk::TextView) -> bool {
+    let buffer = view.buffer();
+    let (start, end) = buffer.bounds();
+    let notes = buffer.text(&start, &end, true);
+    let current = buffer.iter_at_mark(&buffer.get_insert()).line();
+    if let Some(block) = code::block(&notes, current as usize).filter(|s| !s.is_empty()) {
+        view.clipboard().set_text(block);
+        return true;
+    }
+    false
 }
 
 /// Puts `mark` on both sides of the selection, or takes it off when it is already there.
@@ -177,10 +208,30 @@ fn toggle_mark(buffer: &gtk::TextBuffer, mark: &str) {
 }
 
 /// Makes a text view a Markdown editor.
-pub fn attach(view: &gtk::TextView) {
+pub fn attach(view: &gtk::TextView) -> gtk::Button {
+    let button = gtk::Button::with_label("Copy code");
+    button.add_css_class("ob-pill");
+    button.set_focus_on_click(false);
+    button.set_tooltip_text(Some("Copy the code block at the cursor (Ctrl+Shift+C)"));
+    let weak = view.downgrade();
+    button.connect_clicked(move |_| {
+        if let Some(view) = weak.upgrade() {
+            copy_block(&view);
+        }
+    });
     let buffer = view.buffer();
     let gray = gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
+    let dark = gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme());
+    let tone = |light, night| crate::ui::Rgb::hex(if dark { night } else { light }).unwrap().rgba();
     let tags = [
+        gtk::TextTag::builder()
+            .name("block")
+            .family("monospace")
+            .paragraph_background_rgba(&gdk::RGBA::new(0.5, 0.5, 0.5, 0.15)),
+        gtk::TextTag::builder().name("keyword").weight(700).foreground_rgba(&tone("552075", "E2B2FF")),
+        gtk::TextTag::builder().name("literal").foreground_rgba(&tone("095638", "96F0B7")),
+        gtk::TextTag::builder().name("number").foreground_rgba(&tone("843407", "FFC289")),
+        gtk::TextTag::builder().name("comment").style(pango::Style::Italic).foreground_rgba(&tone("424A58", "C8CEDB")),
         gtk::TextTag::builder().name("h1").scale(1.45).weight(700),
         gtk::TextTag::builder().name("h2").scale(1.25).weight(700),
         gtk::TextTag::builder().name("h3").scale(1.1).weight(700),
@@ -197,26 +248,40 @@ pub fn attach(view: &gtk::TextView) {
         buffer.tag_table().add(&tag.build());
     }
 
-    let target = view.clone();
-    buffer.connect_changed(move |_| restyle(&target, target.has_focus()));
-    // Moving the caret matters only when it changes line: that line shows its marks.
-    let (target, line) = (view.clone(), Rc::new(Cell::new(-1)));
+    let weak = view.downgrade();
+    let copy = button.clone();
+    let refresh = Rc::new(move || {
+        if let Some(view) = weak.upgrade() {
+            restyle(&view, view.has_focus(), &copy);
+        }
+    });
+    let update = refresh.clone();
+    buffer.connect_changed(move |_| update());
+    let (update, line) = (refresh.clone(), Cell::new(-1));
     buffer.connect_cursor_position_notify(move |buffer| {
         let now = buffer.iter_at_mark(&buffer.get_insert()).line();
         if line.replace(now) != now {
-            restyle(&target, target.has_focus());
+            update();
         }
     });
     let focus = gtk::EventControllerFocus::new();
-    let target = view.clone();
-    focus.connect_enter(move |_| restyle(&target, true));
-    let target = view.clone();
-    focus.connect_leave(move |_| restyle(&target, false));
+    let update = refresh.clone();
+    focus.connect_enter(move |_| update());
+    let update = refresh.clone();
+    focus.connect_leave(move |_| update());
     view.add_controller(focus);
 
     let keys = gtk::EventControllerKey::new();
     let target = buffer.clone();
-    keys.connect_key_pressed(move |_, key, _, mods| {
+    keys.connect_key_pressed(move |controller, key, _, mods| {
+        if key.to_lower() == gdk::Key::c
+            && mods & gtk::accelerator_get_default_mod_mask()
+                == gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK
+            && let Some(view) = controller.widget().and_downcast::<gtk::TextView>()
+            && copy_block(&view)
+        {
+            return glib::Propagation::Stop;
+        }
         let mark = match key.to_lower() {
             gdk::Key::b => "**",
             gdk::Key::i => "*",
@@ -229,7 +294,8 @@ pub fn attach(view: &gtk::TextView) {
         glib::Propagation::Stop
     });
     view.add_controller(keys);
-    restyle(view, false);
+    refresh();
+    button
 }
 
 #[cfg(test)]
@@ -274,6 +340,9 @@ mod tests {
             .iter()
             .map(|l| line_spans(&l.chars().collect::<Vec<_>>(), &mut fence).iter().map(|s| s.2).collect())
             .collect();
-        assert_eq!(tags, vec![vec!["code", "dim"], vec!["code"], vec!["code", "dim"], vec!["hide", "italic", "hide"]]);
+        assert_eq!(
+            tags,
+            vec![vec!["block", "dim"], vec!["block"], vec!["block", "dim"], vec!["hide", "italic", "hide"]]
+        );
     }
 }
