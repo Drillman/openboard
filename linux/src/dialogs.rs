@@ -1,6 +1,8 @@
 //! Everything that opens over the window: prompts, the work item and project forms, Settings,
 //! the Ctrl K bar, export, and import.
 
+pub(crate) mod links;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -607,7 +609,8 @@ pub fn palette(app: &A) {
                     ));
                 }
             }
-            let commands: [Command; 9] = [
+            let commands: [Command; 10] = [
+                ("Work item links", "Ctrl L", links::show),
                 ("New work item", "Ctrl N", |a| new_task(a, None)),
                 ("New project", "Ctrl Shift N", |a| edit_project(a, None)),
                 ("Go to Home", "Ctrl 0", |a| a.go(View::Home)),

@@ -177,6 +177,10 @@ pub fn build(app: &A) {
         tabs.append(&tab);
     }
     let a = app.clone();
+    tabs.append(&ui::button(&gtk::Label::new(Some("Links")), "pill", "Work item links (Ctrl L)", move || {
+        crate::dialogs::links::show(&a)
+    }));
+    let a = app.clone();
     tabs.append(&ui::button(&ui::icon("close"), "bare", "Close (Esc)", move || a.select(None)));
     body.append(&tabs);
 
