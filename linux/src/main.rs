@@ -15,7 +15,7 @@ mod sidebar;
 mod ui;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -78,6 +78,7 @@ pub struct State {
     pub filter: Filter,
     pub lanes: Vec<Lane>,
     pub tasks: Vec<TaskItem>,
+    pub blocked: HashSet<String>,
     pub labels: Vec<TaskLabel>,
     pub modules: Vec<Module>,
     pub pins: Vec<Pin>,
@@ -227,6 +228,8 @@ impl App {
         let pid = s.pid.clone();
         s.lanes = self.store.lanes(pid.clone()).unwrap_or_default();
         s.tasks = self.store.tasks(pid.clone()).unwrap_or_default();
+        // Home also displays tasks from other projects.
+        s.blocked = self.store.blocked_task_ids(None).unwrap_or_default().into_iter().collect();
         s.labels = self.store.labels(pid.clone()).unwrap_or_default();
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
         s.pins = self.store.pins(pid).unwrap_or_default();
