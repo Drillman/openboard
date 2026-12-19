@@ -187,6 +187,8 @@ fn attachment_thumb(row: &AttachmentRow) -> gtk::Widget {
     let frame = ui::hbox(0);
     frame.add_css_class("ob-thumb");
     frame.set_size_request(THUMB_SIZE, THUMB_SIZE);
+    frame.set_hexpand(false);
+    frame.set_homogeneous(true);
     frame.set_halign(gtk::Align::Center);
     frame.set_valign(gtk::Align::Center);
     frame.set_overflow(gtk::Overflow::Hidden);
@@ -194,8 +196,8 @@ fn attachment_thumb(row: &AttachmentRow) -> gtk::Widget {
     if !row.exists {
         let icon = ui::glyph(Glyph::Icon("alert"), 16);
         icon.add_css_class("ob-missing-text");
-        icon.set_hexpand(true);
         icon.set_halign(gtk::Align::Center);
+        icon.set_valign(gtk::Align::Center);
         frame.append(&icon);
         return frame.upcast();
     }
@@ -217,8 +219,8 @@ fn attachment_thumb(row: &AttachmentRow) -> gtk::Widget {
 
     let icon = ui::glyph(Glyph::Icon("file"), 16);
     icon.add_css_class("ob-dim");
-    icon.set_hexpand(true);
     icon.set_halign(gtk::Align::Center);
+    icon.set_valign(gtk::Align::Center);
     frame.append(&icon);
     frame.upcast()
 }
