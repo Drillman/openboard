@@ -7,6 +7,9 @@ import SwiftUI
 /// previous project, and the theme color blends from one project to the other under the fingers.
 struct SidebarView: View {
     @Bindable var model: AppModel
+    /// How far in from the window's corner the sidebar sits while it peeks. The traffic lights stay where
+    /// they are, so the sidebar button makes up for it to share their line.
+    var windowInset = 0.0
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @Environment(\.colorScheme) private var systemScheme
 
@@ -31,12 +34,21 @@ struct SidebarView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             // The title bar row: traffic lights, then the sidebar button, on the lights' center line
-            // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window.
+            // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window. In full
+            // screen the button takes the lights' corner, and gives it up while the menu bar shows them.
             HStack(spacing: 6) {
-                Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
+                if !model.isFullScreen {
+                    Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
+                }
                 SidebarToggle(model: model)
+                    .opacity(model.fullScreenLightsY == nil ? 1 : 0)
+                    .allowsHitTesting(model.fullScreenLightsY == nil)
+                    // On the search field's left edge.
+                    .padding(.leading, model.isFullScreen ? -6 : 0)
+                    .offset(x: -windowInset, y: -windowInset)
                 Spacer()
             }
+            .animation(.easeOut(duration: 0.15), value: model.fullScreenLightsY)
             .frame(height: Sidebar.titleBarRowHeight)
             .contentShape(Rectangle())
             .gesture(WindowDragGesture())
