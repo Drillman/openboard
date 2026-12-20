@@ -20,6 +20,8 @@ struct ProjectView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // One whole lane, and a header whose smallest actions still leave room for the title.
+        .frame(minWidth: Board.minLaneWidth + 40)
     }
 }
 
@@ -30,28 +32,85 @@ private struct ProjectHeader: View {
     @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
 
     var body: some View {
-        HStack(spacing: 14) {
+        HeaderRow(spacing: 14) {
             ProjectTitle(model: model, project: project)
+            // The sidebar shows the open tab too, so its name gives way before the chips.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    tabName
+                    if hasChips { chips }
+                }
+                if hasChips { chips }
+                Color.clear.frame(width: 0, height: 0)
+            }
+            TabActions(model: model, project: project)
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+
+    private var tabName: some View {
+        HStack(spacing: 14) {
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
             Label(model.projectTab.title, systemImage: model.projectTab.symbol)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            if model.projectTab == .workItems {
-                ActiveScopeChips(model: model)
-                if layout == .kanban && swimlanes != .none {
-                    SwimlaneScopeChip(swimlanes: swimlanes) {
-                        swimlanes = .none
-                    }
+        }
+        .fixedSize()
+    }
+
+    private var hasChips: Bool {
+        model.projectTab == .workItems && (model.moduleFilter != nil || (layout == .kanban && swimlanes != .none))
+    }
+
+    /// What the board is narrowed to or grouped by.
+    private var chips: some View {
+        HStack(spacing: 14) {
+            ActiveScopeChips(model: model)
+            if layout == .kanban && swimlanes != .none {
+                SwimlaneScopeChip(swimlanes: swimlanes) {
+                    swimlanes = .none
                 }
             }
-            Spacer()
-            TabActions(model: model, project: project)
         }
-        .controlSize(.regular)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+    }
+}
+
+/// The project's title, what is said about the page, and the tab's actions on the right, always on one
+/// row, so the page under it stays put when the task panel opens. The actions shrink first, then the
+/// middle goes to keep them from their smallest size, and the title is cut short last.
+struct HeaderRow: Layout {
+    var spacing: CGFloat
+
+    private func sizes(_ width: CGFloat, _ subviews: Subviews) -> [CGSize] {
+        func size(_ index: Int, in room: CGFloat) -> CGSize {
+            subviews[index].sizeThatFits(ProposedViewSize(width: max(0, room), height: nil))
+        }
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        let besideTitle = width - ideal[0].width - spacing
+        var actions = size(2, in: besideTitle - ideal[1].width - spacing)
+        if actions.width <= size(2, in: 0).width { actions = size(2, in: besideTitle) }
+        let title = size(0, in: min(ideal[0].width, width - actions.width - spacing))
+        return [title, size(1, in: width - title.width - actions.width - 2 * spacing), actions]
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let width = proposal.width, width.isFinite else {
+            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+            return CGSize(width: ideal.map(\.width).reduce(0, +) + 2 * spacing, height: ideal.map(\.height).max() ?? 0)
+        }
+        return CGSize(width: width, height: sizes(width, subviews).map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = sizes(bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[0]))
+        subviews[1].place(at: CGPoint(x: bounds.minX + sizes[0].width + spacing, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(sizes[1]))
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(sizes[2]))
     }
 }
 
@@ -68,22 +127,17 @@ private struct TabActions: View {
             Button("Edit Project…") { model.projectBeingEdited = project }
                 .glassButton()
         case .workItems:
-            FlowLayout(spacing: 10) {
-                Menu {
-                    Picker("Layout", selection: $layout) {
-                        ForEach(WorkLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label(layout.title, systemImage: layout.symbol)
+            // Words first, then icons, then one filter menu, then one menu for all but Add work item:
+            // whichever fits beside the title.
+            ViewThatFits(in: .horizontal) {
+                boardActions(hasTitles: true, hasFilterRow: true)
+                boardActions(hasTitles: false, hasFilterRow: true)
+                boardActions(hasTitles: false, hasFilterRow: false)
+                HStack(spacing: 10) {
+                    BoardOptionsMenu(model: model)
+                    addButton(hasTitle: false)
                 }
-                .glassMenu()
-                .help("Layout")
-                FilterControls(model: model)
-                DisplayMenu()
-                Button("Add work item") { model.beginNewTask() }
-                    .glassButton(prominent: true)
-                    .help("Add work item (⌘N)")
+                .fixedSize()
             }
         case .modules:
             Button("New Module") { model.isCreatingModule = true }
@@ -92,6 +146,43 @@ private struct TabActions: View {
             Button("Edit Labels") { model.projectBeingEdited = project }
                 .glassButton(prominent: true)
         }
+    }
+
+    private func boardActions(hasTitles: Bool, hasFilterRow: Bool) -> some View {
+        HStack(spacing: 10) {
+            Menu {
+                Picker("Layout", selection: $layout) {
+                    ForEach(WorkLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                if hasTitles {
+                    Label(layout.title, systemImage: layout.symbol)
+                } else {
+                    Image(systemName: layout.symbol)
+                }
+            }
+            .glassMenu(circle: !hasTitles)
+            .help("Layout")
+            .accessibilityLabel("Layout: \(layout.title)")
+            FilterControls(model: model, style: hasFilterRow ? .row : .menu)
+            DisplayMenu()
+            addButton(hasTitle: hasTitles)
+        }
+        .fixedSize()
+    }
+
+    private func addButton(hasTitle: Bool) -> some View {
+        Button { model.beginNewTask() } label: {
+            if hasTitle {
+                Text("Add work item")
+            } else {
+                Image(systemName: "plus")
+            }
+        }
+        .glassButton(prominent: true, circle: !hasTitle)
+        .help("Add work item (⌘N)")
+        .accessibilityLabel("Add work item")
     }
 }
 
@@ -158,80 +249,171 @@ private struct SwimlaneScopeChip: View {
     }
 }
 
-private struct FilterControls: View {
+/// The layout, filters, and display options in one menu, for a header with no room for their buttons.
+private struct BoardOptionsMenu: View {
     @Bindable var model: AppModel
+    @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
 
     var body: some View {
-        HStack(spacing: 0) {
-            filter("Type", symbol: "square.grid.2x2", isActive: !model.kindFilter.isEmpty, clear: {
-                model.kindFilter = []
-            }) {
-                ForEach(TaskKind.all, id: \.self) { kind in
-                    Toggle(kind.title, isOn: membership(\.kindFilter, kind))
-                }
+        Menu {
+            Picker("Layout", selection: $layout) {
+                ForEach(WorkLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
-            separator
-            filter("Priority", symbol: "cellularbars", isActive: !model.priorityFilter.isEmpty, clear: {
-                model.priorityFilter = []
-            }) {
-                ForEach(Priority.all, id: \.self) { priority in
-                    Toggle(priority.title, isOn: membership(\.priorityFilter, priority))
-                }
+            .pickerStyle(.inline)
+            Section("Filters") {
+                FilterControls(model: model, style: .menuItems)
             }
-            separator
-            filter("Labels", symbol: "tag", isActive: !model.labelFilter.isEmpty, clear: {
-                model.labelFilter = []
-            }) {
-                ForEach(model.labels, id: \.id) { label in
-                    Toggle(label.name, isOn: membership(\.labelFilter, label.id))
-                }
+            Menu {
+                DisplayOptions()
+            } label: {
+                Label("Display", systemImage: "slider.horizontal.3")
             }
-            .disabled(model.labels.isEmpty)
-            separator
-            filter("Module", symbol: "shippingbox", isActive: model.moduleFilter != nil, clear: {
-                model.moduleFilter = nil
-            }) {
-                Picker("Module", selection: $model.moduleFilter) {
-                    Text("Any").tag(String?.none)
-                    ForEach(model.modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .pickerStyle(.inline)
-            }
-            .disabled(model.modules.isEmpty)
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(model.isFiltering ? Color.accentColor : Color.primary)
         }
-        .padding(.horizontal, 3)
-        .liquidGlass(in: Capsule(), interactive: true)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filters")
+        .glassMenu(circle: true)
+        .help("Layout, filters, and display")
+        .accessibilityLabel("Board options")
+    }
+}
+
+private extension AppModel {
+    var isFiltering: Bool {
+        !kindFilter.isEmpty || !priorityFilter.isEmpty || !labelFilter.isEmpty || moduleFilter != nil
+    }
+}
+
+/// The board's four filters: a row of icons, one menu when there is no room for them, or the items of
+/// another menu.
+private struct FilterControls: View {
+    enum Style { case row, menu, menuItems }
+
+    @Bindable var model: AppModel
+    let style: Style
+
+    private var isRow: Bool { style == .row }
+
+    var body: some View {
+        switch style {
+        case .row:
+            HStack(spacing: 0) {
+                kinds
+                separator
+                priorities
+                separator
+                labels
+                separator
+                modules
+            }
+            .padding(.horizontal, 3)
+            .liquidGlass(in: Capsule(), interactive: true)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Filters")
+        case .menu:
+            Menu {
+                menuItems
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .foregroundStyle(model.isFiltering ? Color.accentColor : Color.primary)
+            }
+            .glassMenu(circle: true)
+            .help("Filters")
+            .accessibilityLabel("Filters")
+        case .menuItems:
+            menuItems
+        }
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        kinds
+        priorities
+        labels
+        modules
+    }
+
+    private var kinds: some View {
+        filter("Type", symbol: "square.grid.2x2", isActive: !model.kindFilter.isEmpty, clear: {
+            model.kindFilter = []
+        }) {
+            ForEach(TaskKind.all, id: \.self) { kind in
+                Toggle(kind.title, isOn: membership(\.kindFilter, kind))
+            }
+        }
+    }
+
+    private var priorities: some View {
+        filter("Priority", symbol: "cellularbars", isActive: !model.priorityFilter.isEmpty, clear: {
+            model.priorityFilter = []
+        }) {
+            ForEach(Priority.all, id: \.self) { priority in
+                Toggle(priority.title, isOn: membership(\.priorityFilter, priority))
+            }
+        }
+    }
+
+    private var labels: some View {
+        filter("Labels", symbol: "tag", isActive: !model.labelFilter.isEmpty, clear: {
+            model.labelFilter = []
+        }) {
+            ForEach(model.labels, id: \.id) { label in
+                Toggle(label.name, isOn: membership(\.labelFilter, label.id))
+            }
+        }
+        .disabled(model.labels.isEmpty)
+    }
+
+    private var modules: some View {
+        filter("Module", symbol: "shippingbox", isActive: model.moduleFilter != nil, clear: {
+            model.moduleFilter = nil
+        }) {
+            Picker("Module", selection: $model.moduleFilter) {
+                Text("Any").tag(String?.none)
+                ForEach(model.modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .pickerStyle(.inline)
+        }
+        .disabled(model.modules.isEmpty)
     }
 
     private var separator: some View {
         Divider().frame(height: 14)
     }
 
+    @ViewBuilder
     private func filter<Options: View>(
         _ title: String, symbol: String, isActive: Bool, clear: @escaping () -> Void,
-        @ViewBuilder options: () -> Options
+        @ViewBuilder options: @escaping () -> Options
     ) -> some View {
-        Menu {
+        let menu = Menu {
             options()
             Divider()
             Button("Clear filter", action: clear)
                 .disabled(!isActive)
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
-                .frame(width: 30, height: 24)
-                .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
-                .frame(height: 28)
-                .contentShape(Rectangle())
+            if isRow {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                    .frame(width: 30, height: 24)
+                    .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
+            } else {
+                Label(isActive ? "\(title) (on)" : title, systemImage: symbol)
+            }
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .accessibilityLabel("\(title) filter")
-        .help("Filter by \(title.lowercased())")
+        if isRow {
+            menu
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .accessibilityLabel("\(title) filter")
+                .help("Filter by \(title.lowercased())")
+        } else {
+            menu
+        }
     }
 
     private func membership<Value: Hashable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Set<Value>>, _ value: Value) -> Binding<Bool> {
@@ -245,31 +427,37 @@ private struct FilterControls: View {
 }
 
 struct DisplayMenu: View {
+    var body: some View {
+        Menu {
+            DisplayOptions()
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .glassMenu(circle: true)
+        .help("Display options")
+    }
+}
+
+private struct DisplayOptions: View {
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
 
     var body: some View {
-        Menu {
-            Section("Show on cards") {
-                CardPropertyToggles()
-            }
-            Toggle("Backlog column", isOn: $showsBacklog)
-            Picker("Swimlanes", selection: $swimlanes) {
-                ForEach(SwimlaneGroup.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Density", selection: $density) {
-                ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Done lanes show", selection: $doneWindow) {
-                ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
-            }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
+        Section("Show on cards") {
+            CardPropertyToggles()
         }
-        .glassMenu(circle: true)
-        .help("Display options")
+        Toggle("Backlog column", isOn: $showsBacklog)
+        Picker("Swimlanes", selection: $swimlanes) {
+            ForEach(SwimlaneGroup.allCases) { Text($0.title).tag($0) }
+        }
+        Picker("Density", selection: $density) {
+            ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
+        }
+        Picker("Done lanes show", selection: $doneWindow) {
+            ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
+        }
     }
 }
 
