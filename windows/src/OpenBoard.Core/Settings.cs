@@ -31,6 +31,7 @@ public static class SettingKey
     public const string SwipeBetweenProjects = "swipeBetweenProjects";
     public const string ThemeTint = "themeTint";
     public const string SidebarShowsPlanning = "sidebarShowsPlanning";
+    public const string InspectorWidth = "inspectorWidth";
     public const string SidebarWidth = "sidebarWidth";
     public const string FoldedSidebarSections = "foldedSidebarSections";
     public const string SidebarAutoHides = "sidebarAutoHides";
@@ -41,6 +42,12 @@ public static class SettingKey
     public const string PageCornerRadius = "pageCornerRadius";
     public const string PageFrameInFullScreen = "pageFrameInFullScreen";
     public const string WindowBounds = "windowBounds";
+}
+
+public static class Inspector
+{
+    public static double Width(double preferred, double available) =>
+        Math.Clamp(preferred, 300, Math.Max(300, available - 400));
 }
 
 public static class Sidebar
@@ -106,6 +113,7 @@ public sealed class AppSettings
         [SettingKey.SwipeBetweenProjects] = true,
         [SettingKey.ThemeTint] = "window",
         [SettingKey.SidebarShowsPlanning] = true,
+        [SettingKey.InspectorWidth] = 356.0,
         [SettingKey.SidebarWidth] = Sidebar.DefaultWidth,
         [SettingKey.FoldedSidebarSections] = "",
         [SettingKey.SidebarAutoHides] = true,
