@@ -19,6 +19,9 @@ enum SettingKey {
     static let doneWindow = "doneWindow"
     static let swimlanes = "swimlanes"
     static let launchPage = "launchPage"
+    static let homeStyle = "homeStyle"
+    static let homeShape = "homeShape"
+    static let homeGroup = "homeGroup"
     static let lastProjectID = "lastProjectID"
     static let newTaskPosition = "newTaskPosition"
     static let confirmDeletes = "confirmDeletes"
@@ -57,6 +60,9 @@ enum SettingKey {
             doneWindow: DoneWindow.month.rawValue,
             swimlanes: SwimlaneGroup.none.rawValue,
             launchPage: LaunchPage.lastProject.rawValue,
+            homeStyle: HomeStyle.standard.rawValue,
+            homeShape: HomeShape.rounded.rawValue,
+            homeGroup: HomeGroup.time.rawValue,
             newTaskPosition: NewTaskPosition.bottom.rawValue,
             confirmDeletes: true,
             automaticBackups: true,
@@ -173,6 +179,68 @@ enum DoneWindow: String, CaseIterable, Identifiable {
         case .all: nil
         }
         return days.map { Int64((Date.now.timeIntervalSince1970 - $0 * 86_400) * 1000) }
+    }
+}
+
+/// How Home lays out the work of every project.
+enum HomeStyle: String, CaseIterable, Identifiable {
+    case day, week, focus, cards
+
+    static let standard = HomeStyle.day
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .day: "Day"
+        case .week: "Week"
+        case .focus: "Focus"
+        case .cards: "Cards"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .day: "sun.max"
+        case .week: "calendar"
+        case .focus: "scope"
+        case .cards: "rectangle.3.group"
+        }
+    }
+}
+
+/// How the Day page on Home groups the work: by when it is due, or by project.
+enum HomeGroup: String, CaseIterable, Identifiable {
+    case time, project
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .time: "When"
+        case .project: "Project"
+        }
+    }
+}
+
+/// Whether Home's fields of color have round corners and air around them, or fill the page to its edges.
+enum HomeShape: String, CaseIterable, Identifiable {
+    case rounded, full
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .rounded: "Rounded"
+        case .full: "Edge to edge"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .rounded: "rectangle.roundedtop"
+        case .full: "rectangle.fill"
+        }
     }
 }
 

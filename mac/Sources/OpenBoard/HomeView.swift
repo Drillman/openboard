@@ -1,8 +1,111 @@
 import OpenBoardCore
 import SwiftUI
 
-/// Across all projects: what is overdue, what is due this week, what is in progress, and each project's progress.
+/// The work of every project on one page, in the style chosen in Settings › Appearance, the View menu, or
+/// the button in the corner.
 struct HomeView: View {
+    let model: AppModel
+    @AppStorage(SettingKey.homeStyle) private var style: HomeStyle = .standard
+    @AppStorage(SettingKey.homeShape) private var shape: HomeShape = .rounded
+    @ViewState private var finished: FinishedTask?
+
+    var body: some View {
+        if model.projects.isEmpty {
+            ContentUnavailableView {
+                Label("No Projects Yet", systemImage: "square.stack.3d.up")
+            } description: {
+                Text("Create a project to start planning, or import data with File > Import.")
+            } actions: {
+                Button("New Project") { model.beginNewProject() }
+                    .glassButton(prominent: true)
+            }
+        } else {
+            VStack(spacing: 0) {
+                if style != .cards {
+                    HomeBar(model: model)
+                    Divider()
+                }
+                Group {
+                    switch style {
+                    case .day: HomeDayPage(model: model, agenda: HomeAgenda(model))
+                    case .week: HomeWeekPage(model: model, agenda: HomeAgenda(model))
+                    case .focus: HomeFocusPage(model: model, agenda: HomeAgenda(model))
+                    case .cards: HomeCardsPage(model: model)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .overlay(alignment: .topTrailing) {
+                if style == .cards { HomeStyleMenu(style: $style, shape: $shape).padding(16) }
+            }
+            .environment(\.finishTask, FinishTask { finish($0) })
+            .overlay(alignment: .bottom) {
+                if let finished {
+                    UndoBar(title: finished.task.title) { undo(finished) }
+                        .padding(.bottom, 24)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .task(id: finished?.id) {
+                guard finished != nil else { return }
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                withAnimation(.snappy(duration: 0.25)) { finished = nil }
+            }
+        }
+    }
+
+    private func finish(_ task: TaskItem) {
+        let lane = model.tasks.filter { $0.laneId == task.laneId }.sorted { $0.sortOrder < $1.sortOrder }
+        withAnimation(.snappy(duration: 0.28)) {
+            model.setStatus(.done, of: task)
+            if model.tasks.first(where: { $0.id == task.id })?.status == .done {
+                finished = FinishedTask(task: task, index: lane.firstIndex { $0.id == task.id } ?? 0)
+            }
+        }
+    }
+
+    /// Puts the item back in its lane, where it was.
+    private func undo(_ finished: FinishedTask) {
+        withAnimation(.snappy(duration: 0.28)) {
+            if let lane = model.lanes(forProject: finished.task.projectId).first(where: { $0.id == finished.task.laneId }) {
+                model.moveTask(finished.task.id, to: lane, at: finished.index)
+            }
+            self.finished = nil
+        }
+    }
+}
+
+/// The work item just finished on Home, and where it was, so it can go back.
+private struct FinishedTask: Identifiable {
+    let id = UUID()
+    let task: TaskItem
+    let index: Int
+}
+
+private struct UndoBar: View {
+    let title: String
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text("“\(title)” is done").lineLimit(1).truncationMode(.middle).frame(maxWidth: 320)
+            Button("Undo", action: undo)
+                .buttonStyle(.plain)
+                .fontWeight(.semibold)
+                .foregroundStyle(.tint)
+        }
+        .font(.system(size: 13.5))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 18)
+        .frame(height: 42)
+        .liquidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+    }
+}
+
+/// Across all projects: what is overdue, what is due this week, what is in progress, and each project's progress.
+private struct HomeCardsPage: View {
     let model: AppModel
 
     private var open: [TaskItem] {
@@ -33,44 +136,33 @@ struct HomeView: View {
     }
 
     var body: some View {
-        if model.projects.isEmpty {
-            ContentUnavailableView {
-                Label("No Projects Yet", systemImage: "square.stack.3d.up")
-            } description: {
-                Text("Create a project to start planning, or import data with File > Import.")
-            } actions: {
-                Button("New Project") { model.beginNewProject() }
-                    .glassButton(prominent: true)
-            }
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(greeting).font(.largeTitle.weight(.semibold))
-                        Text(Date.now.formatted(date: .complete, time: .omitted))
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(alignment: .top, spacing: 16) {
-                        TaskListCard(model: model, title: "Overdue", symbol: "exclamationmark.circle",
-                                     tasks: Array(overdue.prefix(8)), empty: "Nothing overdue.", showsProject: true)
-                        TaskListCard(model: model, title: "Due this week", symbol: "calendar",
-                                     tasks: Array(dueThisWeek.prefix(8)), empty: "Nothing due this week.",
-                                     showsProject: true)
-                    }
-                    TaskListCard(model: model, title: "In progress", symbol: "circle.lefthalf.filled",
-                                 tasks: Array(inProgress.prefix(10)), empty: "Nothing in progress.", showsProject: true,
-                                 isCompact: false)
-                    Card(title: "Projects", symbol: "square.stack.3d.up") {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
-                            ForEach(model.projects, id: \.id) { project in
-                                ProjectProgressTile(model: model, project: project)
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(greeting).font(.largeTitle.weight(.semibold))
+                    Text(Date.now.formatted(date: .complete, time: .omitted))
+                        .foregroundStyle(.secondary)
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    TaskListCard(model: model, title: "Overdue", symbol: "exclamationmark.circle",
+                                 tasks: Array(overdue.prefix(8)), empty: "Nothing overdue.", showsProject: true)
+                    TaskListCard(model: model, title: "Due this week", symbol: "calendar",
+                                 tasks: Array(dueThisWeek.prefix(8)), empty: "Nothing due this week.",
+                                 showsProject: true)
+                }
+                TaskListCard(model: model, title: "In progress", symbol: "circle.lefthalf.filled",
+                             tasks: Array(inProgress.prefix(10)), empty: "Nothing in progress.", showsProject: true,
+                             isCompact: false)
+                Card(title: "Projects", symbol: "square.stack.3d.up") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
+                        ForEach(model.projects, id: \.id) { project in
+                            ProjectProgressTile(model: model, project: project)
                         }
                     }
                 }
-                .padding(28)
-                .frame(maxWidth: 1100, alignment: .leading)
             }
+            .padding(28)
+            .frame(maxWidth: 1100, alignment: .leading)
         }
     }
 }

@@ -36,6 +36,10 @@ struct SidebarView: View {
                 Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
                 SidebarToggle(model: model)
                 Spacer()
+                // Across from the sidebar button and away from the project's own pages: Home is for all projects.
+                HomeButton(model: model)
+                    // On the search field's right edge.
+                    .padding(.trailing, -6)
             }
             .frame(height: Sidebar.titleBarRowHeight)
             .contentShape(Rectangle())

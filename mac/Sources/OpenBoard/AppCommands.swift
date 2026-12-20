@@ -148,6 +148,22 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            Menu("Home Page") {
+                ForEach(Array(HomeStyle.allCases.enumerated()), id: \.element) { index, style in
+                    Button {
+                        model?.defaults.set(style.rawValue, forKey: SettingKey.homeStyle)
+                        model?.destination = .home
+                    } label: {
+                        if model?.defaults.choice(SettingKey.homeStyle, default: HomeStyle.standard) == style {
+                            Label(style.title, systemImage: "checkmark")
+                        } else {
+                            Text(style.title)
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.control, .command])
+                }
+            }
+            .disabled(model == nil)
             Menu("Swimlanes") {
                 ForEach(Array(SwimlaneGroup.allCases.enumerated()), id: \.element) { index, group in
                     let selected = model?.defaults.choice(SettingKey.swimlanes, default: SwimlaneGroup.none) == group

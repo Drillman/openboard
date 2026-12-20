@@ -46,6 +46,14 @@ struct PaletteCommand: Identifiable {
                                            shortcut: "⌥⌘R", keywords: "sync now") { $0.runAllConnectors() })
         }
 
+        for (index, style) in HomeStyle.allCases.enumerated() {
+            commands.append(PaletteCommand(id: "home-\(style)", title: "Home Page: \(style.title)", symbol: style.symbol,
+                                           shortcut: "⌃⌘\(index + 1)", keywords: "today overview dashboard layout") {
+                $0.defaults.set(style.rawValue, forKey: SettingKey.homeStyle)
+                $0.destination = .home
+            })
+        }
+
         if let project = model.spaceProject {
             let name = project.name
             commands += [

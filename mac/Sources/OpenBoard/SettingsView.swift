@@ -210,6 +210,8 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
+    @AppStorage(SettingKey.homeStyle) private var homeStyle: HomeStyle = .standard
+    @AppStorage(SettingKey.homeShape) private var homeShape: HomeShape = .rounded
 
     var body: some View {
         Form {
@@ -249,6 +251,17 @@ private struct AppearanceSettings: View {
             }
             .pickerStyle(.segmented)
             .settingAnchor(.interfaceStyle)
+            Picker(SettingEntry.homeStyle.title, selection: $homeStyle) {
+                ForEach(HomeStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .settingAnchor(.homeStyle)
+            Picker(SettingEntry.homeShape.title, selection: $homeShape) {
+                ForEach(HomeShape.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(homeStyle == .day || homeStyle == .cards)
+            .settingAnchor(.homeShape)
             Picker(SettingEntry.density.title, selection: $density) {
                 ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
             }
