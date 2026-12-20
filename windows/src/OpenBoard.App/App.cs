@@ -37,7 +37,7 @@ public sealed class App : Application, IXamlMetadataProvider
         OpenStore(launch, settings);
     }
 
-    private void OpenStore(Launch launch, AppSettings settings, Window? recovery = null)
+    private void OpenStore(Launch launch, AppSettings settings, RecoveryWindow? recovery = null)
     {
         ProjectStore? store = null;
         try
@@ -55,34 +55,8 @@ public sealed class App : Application, IXamlMetadataProvider
                 AppAppearance.Light => false,
                 _ => RequestedTheme == ApplicationTheme.Dark,
             };
-            var failed = recovery ?? new Window { Title = "OpenBoard" };
-            var details = Ui.Text("", wrap: true);
-            Button FolderButton(string title, string path)
-            {
-                var button = Ui.Button(title, () =>
-                {
-                    try { Explorer.Open(path); }
-                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-                    {
-                        details.Text = ex.Message;
-                    }
-                });
-                button.IsEnabled = Directory.Exists(path);
-                return button;
-            }
-            var retry = Ui.Button("Retry", () => OpenStore(launch, settings, failed), accent: true).Id("startup-retry");
-            var data = FolderButton("Open data folder", Path.GetDirectoryName(Path.GetFullPath(launch.StorePath))!);
-            var backups = FolderButton("Show Backups", Backups.Folder(launch.StorePath));
-            failed.Content = new Grid
-            {
-                Background = Ui.SolidBase,
-                RequestedTheme = Ui.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-                Children =
-                {
-                    Ui.Scroll(Ui.Unavailable("", "Your data could not be opened.", $"{error.Message}\n\n{launch.StorePath}",
-                        Ui.Column(8, retry, data, backups, details))),
-                },
-            };
+            var failed = recovery ?? new RecoveryWindow(settings);
+            failed.ShowFailure(launch.StorePath, error, () => OpenStore(launch, settings, failed), recovery is not null);
             failed.Activate();
             return;
         }
