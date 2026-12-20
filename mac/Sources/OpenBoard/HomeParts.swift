@@ -3,7 +3,7 @@ import SwiftUI
 
 // What the Home pages share: a circle that finishes a work item, its row, fields of color, and the projects.
 
-/// Finishes a work item from a Home page, with a moment to undo it (`HomeView`).
+/// Finishes a work item from a page, with a moment to undo it (`finishesTasks`).
 struct FinishTask {
     let run: (TaskItem) -> Void
     func callAsFunction(_ task: TaskItem) { run(task) }
@@ -13,7 +13,83 @@ extension EnvironmentValues {
     @Entry var finishTask = FinishTask { _ in }
 }
 
-/// A work item dragged to another day of the week.
+/// Lets the circles on a page finish work items, with a bar to undo it for a moment.
+private struct FinishesTasks: ViewModifier {
+    let model: AppModel
+    @ViewState private var finished: FinishedTask?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.finishTask, FinishTask { finish($0) })
+            .overlay(alignment: .bottom) {
+                if let finished {
+                    UndoBar(title: finished.task.title) { undo(finished) }
+                        .padding(.bottom, 24)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .task(id: finished?.id) {
+                guard finished != nil else { return }
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                withAnimation(.snappy(duration: 0.25)) { finished = nil }
+            }
+    }
+
+    private func finish(_ task: TaskItem) {
+        let lane = model.tasks.filter { $0.laneId == task.laneId }.sorted { $0.sortOrder < $1.sortOrder }
+        withAnimation(.snappy(duration: 0.28)) {
+            model.setStatus(.done, of: task)
+            if model.tasks.first(where: { $0.id == task.id })?.status == .done {
+                finished = FinishedTask(task: task, index: lane.firstIndex { $0.id == task.id } ?? 0)
+            }
+        }
+    }
+
+    /// Puts the item back in its lane, where it was.
+    private func undo(_ finished: FinishedTask) {
+        withAnimation(.snappy(duration: 0.28)) {
+            if let lane = model.lanes(forProject: finished.task.projectId).first(where: { $0.id == finished.task.laneId }) {
+                model.moveTask(finished.task.id, to: lane, at: finished.index)
+            }
+            self.finished = nil
+        }
+    }
+}
+
+extension View {
+    func finishesTasks(_ model: AppModel) -> some View { modifier(FinishesTasks(model: model)) }
+}
+
+/// The work item just finished, and where it was, so it can go back.
+private struct FinishedTask: Identifiable {
+    let id = UUID()
+    let task: TaskItem
+    let index: Int
+}
+
+private struct UndoBar: View {
+    let title: String
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text("“\(title)” is done").lineLimit(1).truncationMode(.middle).frame(maxWidth: 320)
+            Button("Undo", action: undo)
+                .buttonStyle(.plain)
+                .fontWeight(.semibold)
+                .foregroundStyle(.tint)
+        }
+        .font(.system(size: 13.5))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 18)
+        .frame(height: 42)
+        .liquidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+    }
+}
+
+/// A work item dragged to another day of the week, or to another place on the project's map.
 struct HomeDrag: Codable, Transferable {
     let id: String
 

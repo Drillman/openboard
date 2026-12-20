@@ -314,7 +314,7 @@ final class AppModel {
     /// The task panel shows beside the page while a work item is selected on the Board tab.
     var showsInspector: Bool {
         guard case .project = destination else { return selectedTask != nil }
-        return projectTab == .workItems && selectedTask != nil
+        return (projectTab == .workItems || projectTab == .overview) && selectedTask != nil
     }
 
     func history(of task: TaskItem) -> [TaskChange] {

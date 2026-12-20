@@ -73,6 +73,14 @@ struct PaletteCommand: Identifiable {
                     $0.archiveProject(project)
                 },
             ]
+            for (index, style) in OverviewStyle.allCases.enumerated() {
+                commands.append(PaletteCommand(id: "overview-\(style)", title: "Overview: \(style.title)", symbol: style.symbol,
+                                               shortcut: "⌥⌘\(index + 1)", keywords: "progress project layout") { model in
+                    model.defaults.set(style.rawValue, forKey: SettingKey.overviewStyle)
+                    model.destination = .project(project.id)
+                    model.projectTab = .overview
+                })
+            }
             for (index, tab) in ProjectTab.allCases.enumerated() {
                 commands.append(PaletteCommand(id: "tab-\(tab)", title: "Go to \(tab.title)", symbol: tab.symbol,
                                                shortcut: "⌘\(index + 1)", keywords: name) { model in

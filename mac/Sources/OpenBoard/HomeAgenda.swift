@@ -84,7 +84,7 @@ struct HomeAgenda {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
-    private static func count(_ count: Int) -> String {
+    static func count(_ count: Int) -> String {
         let words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
         return words.indices.contains(count) ? words[count] : "\(count)"
     }

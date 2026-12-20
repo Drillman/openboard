@@ -104,8 +104,11 @@ extension SettingEntry {
     static let homeStyle = SettingEntry(
         id: SettingKey.homeStyle, pane: .appearance, title: "Home page",
         keywords: "start overview dashboard today layout " + options(HomeStyle.self, \.title))
+    static let overviewStyle = SettingEntry(
+        id: SettingKey.overviewStyle, pane: .appearance, title: "Project overview",
+        keywords: "progress timeline modules layout " + options(OverviewStyle.self, \.title))
     static let homeShape = SettingEntry(
-        id: SettingKey.homeShape, pane: .appearance, title: "Home page shapes",
+        id: SettingKey.homeShape, pane: .appearance, title: "Shapes on Home and Overview",
         keywords: "corners round curved full bleed " + options(HomeShape.self, \.title))
     static let density = SettingEntry(
         id: SettingKey.density, pane: .appearance, title: "Card density",
@@ -199,7 +202,7 @@ extension SettingEntry {
         SettingEntry(id: paneID(pane), pane: pane, title: "\(pane.title) Settings", keywords: "preferences")
     } + [
         launchPage, newTaskPosition, commitDestination, confirmDeletes,
-        appearance, accent, interfaceStyle, homeStyle, homeShape, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
+        appearance, accent, interfaceStyle, homeStyle, overviewStyle, homeShape, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
         dataFile, automaticBackups, lastBackup, transfer,

@@ -212,6 +212,7 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @AppStorage(SettingKey.homeStyle) private var homeStyle: HomeStyle = .standard
     @AppStorage(SettingKey.homeShape) private var homeShape: HomeShape = .rounded
+    @AppStorage(SettingKey.overviewStyle) private var overviewStyle: OverviewStyle = .standard
 
     var body: some View {
         Form {
@@ -256,11 +257,15 @@ private struct AppearanceSettings: View {
             }
             .pickerStyle(.segmented)
             .settingAnchor(.homeStyle)
+            Picker(SettingEntry.overviewStyle.title, selection: $overviewStyle) {
+                ForEach(OverviewStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .settingAnchor(.overviewStyle)
             Picker(SettingEntry.homeShape.title, selection: $homeShape) {
                 ForEach(HomeShape.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            .disabled(homeStyle == .day || homeStyle == .cards)
             .settingAnchor(.homeShape)
             Picker(SettingEntry.density.title, selection: $density) {
                 ForEach(CardDensity.allCases) { Text($0.title).tag($0) }

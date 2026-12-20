@@ -21,6 +21,12 @@ enum SettingKey {
     static let launchPage = "launchPage"
     static let homeStyle = "homeStyle"
     static let homeShape = "homeShape"
+    static let overviewStyle = "overviewStyle"
+    static let tileArt = "tileArt"
+    static let tilePictures = "tilePictures"
+    static let tileColoring = "tileColoring"
+    static let tileColors = "tileColors"
+    static let tileColor = "tileColor"
     static let homeGroup = "homeGroup"
     static let lastProjectID = "lastProjectID"
     static let newTaskPosition = "newTaskPosition"
@@ -62,6 +68,9 @@ enum SettingKey {
             launchPage: LaunchPage.lastProject.rawValue,
             homeStyle: HomeStyle.standard.rawValue,
             homeShape: HomeShape.rounded.rawValue,
+            overviewStyle: OverviewStyle.standard.rawValue,
+            tileArt: TileArtStyle.pictures.rawValue,
+            tileColoring: TileColoring.type.rawValue,
             homeGroup: HomeGroup.time.rawValue,
             newTaskPosition: NewTaskPosition.bottom.rawValue,
             confirmDeletes: true,
@@ -223,7 +232,34 @@ enum HomeGroup: String, CaseIterable, Identifiable {
     }
 }
 
-/// Whether Home's fields of color have round corners and air around them, or fill the page to its edges.
+/// How a project's Overview tells how it is going.
+enum OverviewStyle: String, CaseIterable, Identifiable {
+    case tiles, map, story, cards
+
+    static let standard = OverviewStyle.tiles
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .tiles: "Tiles"
+        case .map: "Map"
+        case .story: "Story"
+        case .cards: "Cards"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .tiles: "square.grid.3x3"
+        case .map: "tablecells"
+        case .story: "point.topleft.down.to.point.bottomright.curvepath"
+        case .cards: "rectangle.3.group"
+        }
+    }
+}
+
+/// Whether the fields of color on Home and Overview have round corners and air around them, or fill the page to its edges.
 enum HomeShape: String, CaseIterable, Identifiable {
     case rounded, full
 

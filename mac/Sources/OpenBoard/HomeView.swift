@@ -7,7 +7,6 @@ struct HomeView: View {
     let model: AppModel
     @AppStorage(SettingKey.homeStyle) private var style: HomeStyle = .standard
     @AppStorage(SettingKey.homeShape) private var shape: HomeShape = .rounded
-    @ViewState private var finished: FinishedTask?
 
     var body: some View {
         if model.projects.isEmpty {
@@ -38,69 +37,8 @@ struct HomeView: View {
             .overlay(alignment: .topTrailing) {
                 if style == .cards { HomeStyleMenu(style: $style, shape: $shape).padding(16) }
             }
-            .environment(\.finishTask, FinishTask { finish($0) })
-            .overlay(alignment: .bottom) {
-                if let finished {
-                    UndoBar(title: finished.task.title) { undo(finished) }
-                        .padding(.bottom, 24)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .task(id: finished?.id) {
-                guard finished != nil else { return }
-                do { try await Task.sleep(for: .seconds(6)) } catch { return }
-                withAnimation(.snappy(duration: 0.25)) { finished = nil }
-            }
+            .finishesTasks(model)
         }
-    }
-
-    private func finish(_ task: TaskItem) {
-        let lane = model.tasks.filter { $0.laneId == task.laneId }.sorted { $0.sortOrder < $1.sortOrder }
-        withAnimation(.snappy(duration: 0.28)) {
-            model.setStatus(.done, of: task)
-            if model.tasks.first(where: { $0.id == task.id })?.status == .done {
-                finished = FinishedTask(task: task, index: lane.firstIndex { $0.id == task.id } ?? 0)
-            }
-        }
-    }
-
-    /// Puts the item back in its lane, where it was.
-    private func undo(_ finished: FinishedTask) {
-        withAnimation(.snappy(duration: 0.28)) {
-            if let lane = model.lanes(forProject: finished.task.projectId).first(where: { $0.id == finished.task.laneId }) {
-                model.moveTask(finished.task.id, to: lane, at: finished.index)
-            }
-            self.finished = nil
-        }
-    }
-}
-
-/// The work item just finished on Home, and where it was, so it can go back.
-private struct FinishedTask: Identifiable {
-    let id = UUID()
-    let task: TaskItem
-    let index: Int
-}
-
-private struct UndoBar: View {
-    let title: String
-    let undo: () -> Void
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            Text("“\(title)” is done").lineLimit(1).truncationMode(.middle).frame(maxWidth: 320)
-            Button("Undo", action: undo)
-                .buttonStyle(.plain)
-                .fontWeight(.semibold)
-                .foregroundStyle(.tint)
-        }
-        .font(.system(size: 13.5))
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 18)
-        .frame(height: 42)
-        .liquidGlass(in: Capsule())
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
     }
 }
 

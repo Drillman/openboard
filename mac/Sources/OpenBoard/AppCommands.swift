@@ -148,6 +148,22 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            Menu("Project Overview") {
+                ForEach(Array(OverviewStyle.allCases.enumerated()), id: \.element) { index, style in
+                    Button {
+                        model?.defaults.set(style.rawValue, forKey: SettingKey.overviewStyle)
+                        model?.projectTab = .overview
+                    } label: {
+                        if model?.defaults.choice(SettingKey.overviewStyle, default: OverviewStyle.standard) == style {
+                            Label(style.title, systemImage: "checkmark")
+                        } else {
+                            Text(style.title)
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.option, .command])
+                }
+            }
+            .disabled(!hasProject)
             Menu("Home Page") {
                 ForEach(Array(HomeStyle.allCases.enumerated()), id: \.element) { index, style in
                     Button {
