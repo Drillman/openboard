@@ -25,29 +25,77 @@ struct ProjectView: View {
     }
 }
 
+/// The project's title, its tab and chips, and the tab's actions on the right, always on one row, so the
+/// page under it stays put when the task panel opens. With less room the actions shrink first
+/// (`BoardActionsSize`), then the tab's name and the chips go, and the title is cut short last.
 private struct ProjectHeader: View {
     @Bindable var model: AppModel
     let project: Project
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
+    @ViewState private var width: CGFloat = .infinity
+    @ViewState private var titleWidth: CGFloat = 0
+    @ViewState private var middleWidth: CGFloat = 0
+    /// How wide the board's actions are at each size, learned as they show. Building every size to see
+    /// which fits (`ViewThatFits`) made switching projects stall: each has all its menus.
+    @ViewState private var actionWidths: [BoardActionsSize: CGFloat] = [:]
+    private static let spacing: CGFloat = 14
+
+    private var actionsSize: BoardActionsSize {
+        let besideTitle = width - titleWidth - Self.spacing
+        let size = BoardActionsSize.largest(in: besideTitle - middleWidth - Self.spacing, widths: actionWidths)
+        return size == .menu ? .largest(in: besideTitle, widths: actionWidths) : size
+    }
 
     var body: some View {
-        HeaderRow(spacing: 14) {
+        let size = actionsSize
+        HStack(spacing: Self.spacing) {
             ProjectTitle(model: model, project: project)
+                .layoutPriority(1)
             // The sidebar shows the open tab too, so its name gives way before the chips.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) {
-                    tabName
-                    if hasChips { chips }
-                }
+                middle
                 if hasChips { chips }
                 Color.clear.frame(width: 0, height: 0)
             }
-            TabActions(model: model, project: project)
+            Spacer(minLength: 0)
+            TabActions(model: model, project: project, size: size)
+                .fixedSize()
+                .layoutPriority(2)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                    if model.projectTab == .workItems { actionWidths[size] = $0 }
+                }
         }
+        .background(alignment: .leading) { measures }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: layout) { actionWidths[.titles] = nil }
         .controlSize(.regular)
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+
+    /// The title and the middle at full width, unseen, to know what they would take.
+    private var measures: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 8) {
+                Color.clear.frame(width: 24, height: 1)
+                Text(project.name).font(.title3.weight(.semibold))
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
+            middle
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { middleWidth = $0 }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
+    private var middle: some View {
+        HStack(spacing: Self.spacing) {
+            tabName
+            if hasChips { chips }
+        }
     }
 
     private var tabName: some View {
@@ -79,38 +127,14 @@ private struct ProjectHeader: View {
     }
 }
 
-/// The project's title, what is said about the page, and the tab's actions on the right, always on one
-/// row, so the page under it stays put when the task panel opens. The actions shrink first, then the
-/// middle goes to keep them from their smallest size, and the title is cut short last.
-struct HeaderRow: Layout {
-    var spacing: CGFloat
+/// How much room the board's actions take, from all their words to one menu beside Add work item.
+enum BoardActionsSize: Int, CaseIterable {
+    case titles, icons, filterMenu, menu
 
-    private func sizes(_ width: CGFloat, _ subviews: Subviews) -> [CGSize] {
-        func size(_ index: Int, in room: CGFloat) -> CGSize {
-            subviews[index].sizeThatFits(ProposedViewSize(width: max(0, room), height: nil))
-        }
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-        let besideTitle = width - ideal[0].width - spacing
-        var actions = size(2, in: besideTitle - ideal[1].width - spacing)
-        if actions.width <= size(2, in: 0).width { actions = size(2, in: besideTitle) }
-        let title = size(0, in: min(ideal[0].width, width - actions.width - spacing))
-        return [title, size(1, in: width - title.width - actions.width - 2 * spacing), actions]
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let width = proposal.width, width.isFinite else {
-            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-            return CGSize(width: ideal.map(\.width).reduce(0, +) + 2 * spacing, height: ideal.map(\.height).max() ?? 0)
-        }
-        return CGSize(width: width, height: sizes(width, subviews).map(\.height).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = sizes(bounds.width, subviews)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[0]))
-        subviews[1].place(at: CGPoint(x: bounds.minX + sizes[0].width + spacing, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(sizes[1]))
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(sizes[2]))
+    /// The largest size that fits. One that hasn't shown yet has no width: it gets its turn to show, which
+    /// measures it.
+    static func largest(in room: CGFloat, widths: [BoardActionsSize: CGFloat]) -> BoardActionsSize {
+        allCases.first { size in widths[size].map { $0 <= room } ?? true } ?? .menu
     }
 }
 
@@ -119,6 +143,7 @@ struct HeaderRow: Layout {
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
+    let size: BoardActionsSize
     @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
 
     var body: some View {
@@ -127,17 +152,13 @@ private struct TabActions: View {
             Button("Edit Project…") { model.projectBeingEdited = project }
                 .glassButton()
         case .workItems:
-            // Words first, then icons, then one filter menu, then one menu for all but Add work item:
-            // whichever fits beside the title.
-            ViewThatFits(in: .horizontal) {
-                boardActions(hasTitles: true, hasFilterRow: true)
-                boardActions(hasTitles: false, hasFilterRow: true)
-                boardActions(hasTitles: false, hasFilterRow: false)
+            if size == .menu {
                 HStack(spacing: 10) {
                     BoardOptionsMenu(model: model)
                     addButton(hasTitle: false)
                 }
-                .fixedSize()
+            } else {
+                boardActions(hasTitles: size == .titles, hasFilterRow: size != .filterMenu)
             }
         case .modules:
             Button("New Module") { model.isCreatingModule = true }
@@ -169,7 +190,6 @@ private struct TabActions: View {
             DisplayMenu()
             addButton(hasTitle: hasTitles)
         }
-        .fixedSize()
     }
 
     private func addButton(hasTitle: Bool) -> some View {
