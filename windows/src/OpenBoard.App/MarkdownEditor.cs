@@ -32,6 +32,9 @@ public sealed class MarkdownEditor
     private readonly StackPanel chrome = new() { Spacing = 4 };
     private readonly StackPanel toolbar = new() { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 0, 6) };
     private readonly Grid linkBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6), ColumnSpacing = 6 };
+    private readonly CheckBox live = new() { Content = "Live preview", MinHeight = 28 };
+    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private bool Split => live.IsChecked == true;
     private readonly RichEditBox box = new()
     {
         AcceptsReturn = true,
@@ -105,14 +108,23 @@ public sealed class MarkdownEditor
     /// How tall the text area is now, without the toolbar.
     public double EditorHeight => body.ActualHeight;
 
+    private double minEditorHeight;
+
     public double MinEditorHeight
     {
-        get => box.MinHeight;
+        get => minEditorHeight;
         set
         {
-            box.MinHeight = value;
-            preview.MinHeight = value;
+            minEditorHeight = value;
+            ApplyEditorHeights();
         }
+    }
+
+    private void ApplyEditorHeights()
+    {
+        box.MinHeight = Split ? Math.Min(minEditorHeight, 96) : minEditorHeight;
+        box.MaxHeight = Split ? 150 : double.PositiveInfinity;
+        preview.MinHeight = Split ? 44 : minEditorHeight;
     }
 
     public MarkdownEditor(MainWindow shell, Func<string?>? notesTaskId = null)
@@ -125,6 +137,28 @@ public sealed class MarkdownEditor
         chrome.Children.Add(toolbar);
         chrome.Children.Add(linkBar);
         root.Children.Add(chrome);
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        live.Id("notes-live-preview");
+        Grid.SetRow(live, 1);
+        body.Children.Add(live);
+        live.Checked += (_, _) => ShowMode();
+        live.Unchecked += (_, _) => ShowMode();
+        refresh.Tick += (_, _) =>
+        {
+            refresh.Stop();
+            if (Split) RenderPreview();
+        };
+        Changed += () =>
+        {
+            if (!Split) return;
+            refresh.Stop();
+            preview.IsHitTestVisible = false;
+            refresh.Start();
+        };
+        root.Unloaded += (_, _) => refresh.Stop();
+        root.Loaded += (_, _) => { if (Split) ShowMode(); };
         body.Children.Add(preview);
         body.Children.Add(box);
         Grid.SetRow(body, 1);
@@ -144,7 +178,7 @@ public sealed class MarkdownEditor
         box.GotFocus += (_, _) =>
         {
             editing = true;
-            Restyle(force: true);
+            ShowMode();
         };
         box.LostFocus += (_, _) =>
         {
@@ -164,6 +198,7 @@ public sealed class MarkdownEditor
         box.PreviewKeyDown += OnKeyDown;
         preview.Tapped += (_, e) =>
         {
+            if (Split) return;
             if (e.OriginalSource is DependencyObject source && IsInteractive(source)) return;
             BeginEditing();
         };
@@ -195,19 +230,24 @@ public sealed class MarkdownEditor
 
     public void RefreshTheme()
     {
-        if (editing || text.Length == 0) Restyle(force: true);
-        else RenderPreview();
+        ShowMode();
     }
 
     private void ShowMode()
     {
-        var showsEditor = editing || text.Length == 0;
+        refresh.Stop();
+        Grid.SetRow(preview, Split ? 2 : 0);
+        ApplyEditorHeights();
+        preview.BorderBrush = Split ? Ui.Divider : null;
+        preview.BorderThickness = Split ? new Thickness(1) : new Thickness(0);
+        preview.Margin = Split ? new Thickness(0, 4, 0, 0) : new Thickness(0);
+        var showsEditor = Split || editing || text.Length == 0;
         box.Opacity = showsEditor ? 1 : 0;
         box.IsHitTestVisible = showsEditor;
         box.IsTabStop = true;
-        preview.Visibility = showsEditor ? Visibility.Collapsed : Visibility.Visible;
-        if (!showsEditor) RenderPreview();
-        else Restyle(force: true);
+        preview.Visibility = showsEditor && !Split ? Visibility.Collapsed : Visibility.Visible;
+        if (showsEditor) Restyle(force: true);
+        if (!showsEditor || Split) RenderPreview();
     }
 
     private void BeginEditing()
@@ -514,6 +554,7 @@ public sealed class MarkdownEditor
             }
             column.Children.Add(LineView(result, line));
         }
+        preview.IsHitTestVisible = true;
         preview.Tag = "preview";
         preview.Child = column;
         preview.Background = Ui.Transparent;
