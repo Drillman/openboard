@@ -148,6 +148,17 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            let backlogIsFolded = model.flatMap { model in model.backlogLane.map(model.isFolded) } ?? false
+            Button(backlogIsFolded ? "Unfold Backlog" : "Fold Backlog") {
+                if let model, let lane = model.backlogLane { model.setFolded(!model.isFolded(lane), lanes: [lane]) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(!hasProject || model?.backlogLane == nil)
+            Button("Unfold All Lanes") {
+                if let model { model.setFolded(false, lanes: model.lanes) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option, .shift])
+            .disabled(!hasProject)
             Menu("Swimlanes") {
                 ForEach(Array(SwimlaneGroup.allCases.enumerated()), id: \.element) { index, group in
                     let selected = model?.defaults.choice(SettingKey.swimlanes, default: SwimlaneGroup.none) == group
