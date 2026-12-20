@@ -64,8 +64,9 @@ struct ContentView: View {
         }
         .animation(.snappy(duration: 0.22), value: isPeeking)
         .onChange(of: model.isSidebarVisible) { isPeeking = false }
-        // The traffic lights belong to the sidebar: they hide with it and come back while it peeks.
-        .background(WindowControls(isHidden: !model.isSidebarVisible && !isPeeking))
+        // The traffic lights belong to the sidebar: they hide with it and come back while it peeks. In full
+        // screen macOS shows them with the menu bar instead, so they stay there for it.
+        .background(WindowControls(isHidden: !model.isSidebarVisible && !isPeeking && !isFullScreen))
         .background(MainWindowSetup())
         .background { WindowBackground(model: model) }
         .ignoresSafeArea()
