@@ -371,16 +371,16 @@ impl App {
         self.refresh();
     }
 
-    /// Moves the selected work item `step` lanes along the board, to the end of that lane.
+    /// Ctrl+[ and Ctrl+] move the selected work item to the top of the previous or next lane.
     pub fn move_selected(self: &Rc<Self>, step: i64) {
-        let target = {
+        let (task_id, lane_id) = {
             let s = self.st.borrow();
             let Some(task) = s.selected.as_ref().and_then(|id| s.tasks.iter().find(|t| &t.id == id)) else { return };
             let Some(at) = s.lanes.iter().position(|l| l.id == task.lane_id) else { return };
             let Some(lane) = usize::try_from(at as i64 + step).ok().and_then(|i| s.lanes.get(i)) else { return };
-            (task.id.clone(), lane.id.clone(), s.tasks.iter().filter(|t| t.lane_id == lane.id).count() as u32)
+            (task.id.clone(), lane.id.clone())
         };
-        self.act(self.store.move_task(target.0, target.1, target.2));
+        self.act(self.store.move_task(task_id, lane_id, 0));
     }
 
     pub fn done_selected(self: &Rc<Self>) {
