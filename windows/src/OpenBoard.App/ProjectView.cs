@@ -606,8 +606,8 @@ public sealed class ProjectView
         if (!string.IsNullOrWhiteSpace(project.Notes))
             content.Children.Add(Ui.Text(project.Notes, 15, null, Ui.TextSecondary, wrap: true));
         var counts = Ui.Columns("*,*,*,*",
-            Stat("Open", open.Count), Stat("In progress", open.Count(t => t.Status == TaskStatus.Doing)),
-            Stat("Overdue", overdue.Count), Stat("Done", complete.Count));
+            Stat("Open", "open", open.Count), Stat("In progress", "in-progress", open.Count(t => t.Status == TaskStatus.Doing)),
+            Stat("Overdue", "overdue", overdue.Count, overdue.Count > 0 ? Ui.Critical : null), Stat("Done", "done", complete.Count));
         counts.ColumnSpacing = 8;
         content.Children.Add(counts);
         content.Children.Add(layout);
@@ -616,12 +616,10 @@ public sealed class ProjectView
 
     private static double OverviewWidth(double viewport) => Math.Min(1260, Math.Max(viewport, 0));
 
-    private static Border Stat(string label, int count)
-    {
-        var tint = label == "Overdue" && count > 0 ? Ui.Critical : Ui.TextPrimary;
-        return Ui.Card(Ui.Column(4, Ui.Text(label, 13, brush: Ui.TextSecondary, wrap: true),
-            Ui.Text(count.ToString(), 24, FontWeights.SemiBold, tint)), 12, 12);
-    }
+    private static Border Stat(string label, string id, int count, Microsoft.UI.Xaml.Media.Brush? tint = null) =>
+        Ui.Card(Ui.Column(4, Ui.Text(label, 13, brush: Ui.TextSecondary, wrap: true),
+            Ui.Text(count.ToString(CultureInfo.CurrentCulture), 24, FontWeights.SemiBold, tint ?? Ui.TextPrimary)), 12, 12)
+            .Id($"overview-stat-{id}", $"{label}: {count}");
 
     private FrameworkElement ProgressSummary(IReadOnlyList<TaskItem> tasks)
     {
