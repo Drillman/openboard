@@ -455,6 +455,7 @@ public sealed class TaskPanel
         }
         var column = Ui.Column(8);
         column.Padding = new Thickness(0, 10, 0, 16);
+        var revertible = TaskChange.Revertible(changes);
         foreach (var change in changes.OrderByDescending(change => change.At).ThenByDescending(change => change.Seq))
         {
             var heading = change.Field == "created" ? "Created" : char.ToUpperInvariant(change.Field[0]) + change.Field[1..];
@@ -462,7 +463,7 @@ public sealed class TaskPanel
             var headerRight = Ui.Row(4);
             headerRight.VerticalAlignment = VerticalAlignment.Center;
             Button? revert = null;
-            if (change.CanRestore)
+            if (revertible.Contains(change.Seq))
             {
                 var entry = change;
                 var tip = entry.Field == "deleted" ? "Bring this work item back" : "Revert the change";
