@@ -63,6 +63,8 @@ public sealed class ProjectStore : IDisposable
     public void SetRepository(string projectId, string? path) => Run("set_project_repository", new { project_id = projectId, path });
     public TaskItem SetCommit(TaskItem task, string? id) => Call<TaskItem>("set_task_commit", new { task, commit_id = id });
     public CommitDetails CommitDetails(string projectId, string id) => Call<CommitDetails>("commit_details", new { project_id = projectId, id });
+    public TaskItem UpdateTaskFrom(TaskItem baseTask, TaskItem edited) =>
+        Call<TaskItem>("update_task_from", new { @base = baseTask, task = edited });
     public TaskItem MoveTask(string id, string laneId, int index) => Call<TaskItem>("move_task", new { id, lane_id = laneId, index = Index(index) });
     public TaskItem SetTaskStatus(string id, TaskStatus status) => Call<TaskItem>("set_task_status", new { id, status });
     public void DeleteTask(string id) => Run("delete_task", new { id });
