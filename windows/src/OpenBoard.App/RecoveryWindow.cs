@@ -51,9 +51,7 @@ internal sealed class RecoveryWindow : Window
         var heading = Ui.Columns("auto,*", warning,
             Ui.Text(retried ? "Still unable to open your data" : "Can’t open your data", 23, FontWeights.SemiBold, wrap: true));
         heading.ColumnSpacing = 14;
-        var hint = error.Message.Contains("file is not a database", StringComparison.OrdinalIgnoreCase)
-            ? "OpenBoard can’t read this file as a database. Check that you have the right file or look for a recent backup."
-            : "Check that the data file is available and you have permission to open it, then try again.";
+        var hint = Recovery.Hint(error.Message);
         var file = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(file)!;
         var backups = Backups.Folder(file);
