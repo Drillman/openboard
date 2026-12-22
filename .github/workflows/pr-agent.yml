@@ -46,6 +46,17 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      # The helper scripts, always as they are on main, never the pull request's copy. If this fails, the
+      # helper steps fail too and the review still runs.
+      - name: Get the scripts from main
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: .github/scripts/pr-agent
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       # A review run is a PR event or a "/review" / "/improve" comment; other commands (/ask, ...) skip
       # these helper steps. Hidden markers:
       #   <!-- pr-agent:review:full -->         PR-Agent's own marker on its PR Reviewer Guide comment
@@ -66,34 +77,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           EVENT_ACTION: ${{ github.event.action }}
           BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          # Only a review comment updated after this point counts as this run's review (1 min clock margin).
-          echo "started_at=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-
-          head_sha=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.head.sha')
-          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
-
-          # A push that only merges another branch into the previous head: PR-Agent skips it
-          # (push_trigger_ignore_merge_commits), so post no notice for it.
-          if [ "$EVENT_ACTION" = "synchronize" ] && [ -n "$BEFORE_SHA" ]; then
-            parents=$(gh api "repos/$GH_REPO/commits/$head_sha" --jq '[.parents[].sha] | join(" ")')
-            if [ "$(wc -w <<< "$parents")" -gt 1 ] && grep -qw "$BEFORE_SHA" <<< "$parents"; then
-              echo "merge_only=true" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-
-          # The reviewed commit recorded in the latest PR Reviewer Guide. PR-Agent rewrites that comment on
-          # every review, so a failed or partial run leaves no record and the next /review runs again.
-          guides=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and ((.body | contains("<!-- pr-agent:review:full -->")) or (.body | startswith("## PR Reviewer Guide")))) | .body')
-          if [ -n "$guides" ]; then
-            echo "has_guide=true" >> "$GITHUB_OUTPUT"
-          fi
-          reviewed_sha=$(grep -o 'pr-agent-reviewed-sha:[0-9a-f]*' <<< "$guides" | tail -n 1 | cut -d: -f2 || true)
-          if [ -n "$reviewed_sha" ] && [ "$reviewed_sha" = "$head_sha" ]; then
-            echo "Commit $head_sha was already reviewed; the review will not run again."
-            echo "unchanged=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: bash .github/scripts/pr-agent/check.sh
 
       - name: Post review start comment
         id: start
@@ -111,21 +95,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-        run: |
-          gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | test("<!-- pr-agent-(notice|unchanged|status) -->"))) | .id' |
-            while read -r id; do
-              gh api --method DELETE "repos/$GH_REPO/issues/comments/$id" < /dev/null || echo "::warning::Could not delete comment $id"
-            done
-
-          comment_id=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --method POST \
-            -f body="<!-- pr-agent:review:full -->
-
-          🕵️‍♂️ Starting code review…
-
-          <img width=\"720\" alt=\"A magnifying glass scanning binary code\" src=\"https://github.com/$GH_REPO/blob/main/.github/assets/review-lens.png?raw=true\" />
-          <!-- pr-agent-placeholder -->" --jq '.id')
-          echo "comment_id=$comment_id" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/pr-agent/start.sh
 
       - name: Run PR-Agent
         id: pragent
@@ -188,110 +158,4 @@ jobs:
           PRAGENT_OUTCOME: ${{ steps.pragent.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/pull/${{ github.event.pull_request.number || github.event.issue.number }}/commits/${{ steps.check.outputs.head_sha }}
-        run: |
-          short_sha="${HEAD_SHA:0:7}"
-          drop_start() {
-            if [ -n "$START_COMMENT_ID" ]; then
-              gh api --method DELETE "repos/$GH_REPO/issues/comments/$START_COMMENT_ID" < /dev/null || echo "::warning::Could not delete comment $START_COMMENT_ID"
-            fi
-          }
-          comments="$RUNNER_TEMP/comments.json"
-          gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | {id, html_url, updated_at, body}' > "$comments"
-          # Comments are already limited to the bot; the latest PR Reviewer Guide wins.
-          review=$(jq -c 'select((.body | contains("<!-- pr-agent:review:full -->")) or (.body | startswith("## PR Reviewer Guide")))' "$comments" | tail -n 1)
-
-          if [ "$UNCHANGED" = "true" ]; then
-            # PR-Agent reacts with 👀 to the /review comment when it runs; add it here since it does not.
-            if [ -n "$COMMENT_ID" ]; then
-              gh api --method POST "repos/$GH_REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true
-            fi
-            review_url=$(jq -r '.html_url // empty' <<< "$review")
-            if [ -n "$review_url" ]; then see="See the [PR Reviewer Guide]($review_url)."; else see="See the PR Reviewer Guide above."; fi
-            notice="🤔 No new commits since the last review of \`$short_sha\`, so the review was not run again. $see"
-
-          elif [ "$PRAGENT_OUTCOME" = "failure" ]; then
-            notice="❌ Code review failed for commit \`$short_sha\`. See the [workflow run]($RUN_URL); comment /review to retry."
-
-          elif [ "$PRAGENT_OUTCOME" = "success" ]; then
-            updated_at=$(jq -r '.updated_at // empty' <<< "$review")
-            if [ -z "$updated_at" ] || [[ "$updated_at" < "$STARTED_AT" ]] ||
-               jq -e '.body | contains("<!-- pr-agent-placeholder -->")' <<< "$review" > /dev/null; then
-              echo "PR-Agent did not update the PR Reviewer Guide in this run; nothing to report."
-              drop_start
-              exit 0
-            fi
-            review_id=$(jq -r '.id' <<< "$review")
-
-            # Swap the heading's 🔍 (hardcoded in PR-Agent) for 🕵️‍♂️ and add the reviewed commit under the intro
-            # line, with the hidden record the check step reads. PR-Agent finds the comment by its hidden
-            # marker, not the heading, and rewrites the heading each round; this step swaps it back.
-            jq -r '.body' <<< "$review" > "$RUNNER_TEMP/review-body.md"
-            python3 - "$RUNNER_TEMP/review-body.md" <<'PY'
-          import os, re, sys
-
-          path = sys.argv[1]
-          body = open(path, encoding="utf-8").read().rstrip("\n")
-          sha = os.environ["HEAD_SHA"]
-          line = (f"🧾 **Reviewed commit:** [`{sha[:7]}`]({os.environ['COMMIT_URL']})"
-                  f" <!-- pr-agent-reviewed-sha:{sha} -->")
-
-          body = re.sub(r"^(## (?:Incremental )?PR Reviewer Guide) 🔍", "\\1 🕵️‍♂️", body, count=1, flags=re.M)
-          body = re.sub(r"\n*🧾 \*\*Reviewed commit:\*\*[^\n]*pr-agent-reviewed-sha:[0-9a-f]+ -->", "", body)
-          intro = "Here are some key observations to aid the review process:"
-          if intro in body:
-              body = body.replace(intro, f"{intro}\n\n{line}", 1)
-          elif "<table>" in body:
-              body = body.replace("<table>", f"{line}\n\n<table>", 1)
-          else:
-              body = f"{body}\n\n{line}"
-          open(path, "w", encoding="utf-8").write(body + "\n")
-          PY
-
-            # The guide lives in one comment at the top: the start comment on the first review, otherwise the
-            # oldest guide. The fresh content goes there; if PR-Agent wrote another copy, that copy goes away.
-            keep_id="$START_COMMENT_ID"
-            if [ -z "$keep_id" ]; then
-              keep_id=$(jq -r 'select((.body | contains("<!-- pr-agent:review:full -->")) or (.body | startswith("## PR Reviewer Guide"))) | .id' "$comments" | head -n 1)
-            fi
-            if [ -z "$keep_id" ] ||
-               ! gh api --method PATCH "repos/$GH_REPO/issues/comments/$keep_id" -F "body=@$RUNNER_TEMP/review-body.md" > /dev/null; then
-              drop_start
-              keep_id="$review_id"
-              gh api --method PATCH "repos/$GH_REPO/issues/comments/$keep_id" -F "body=@$RUNNER_TEMP/review-body.md" > /dev/null
-            fi
-
-            # Keep exactly one guide: delete every other copy.
-            jq -r 'select((.body | contains("<!-- pr-agent:review:full -->")) or (.body | startswith("## PR Reviewer Guide"))) | .id' "$comments" |
-              while read -r id; do
-                [ "$id" = "$keep_id" ] || gh api --method DELETE "repos/$GH_REPO/issues/comments/$id" < /dev/null || echo "::warning::Could not delete comment $id"
-              done
-
-            # The guide is the result; earlier "failed" / "no new commits" notices are obsolete.
-            jq -r 'select(.body | test("<!-- pr-agent-(notice|unchanged|status) -->")) | .id' "$comments" |
-              while read -r id; do
-                [ "$id" = "$START_COMMENT_ID" ] || gh api --method DELETE "repos/$GH_REPO/issues/comments/$id" < /dev/null || echo "::warning::Could not delete comment $id"
-              done
-            exit 0
-
-          else
-            echo "PR-Agent step outcome: $PRAGENT_OUTCOME; no notice."
-            drop_start
-            exit 0
-          fi
-
-          body="$notice
-          <!-- pr-agent-notice -->"
-
-          # Edit the start comment into the result; fall back to replacing the previous notice.
-          if [ -n "$START_COMMENT_ID" ] &&
-             gh api --method PATCH "repos/$GH_REPO/issues/comments/$START_COMMENT_ID" -f body="$body" > /dev/null; then
-            exit 0
-          fi
-
-          jq -r 'select(.body | test("<!-- pr-agent-(notice|unchanged|status) -->")) | .id' "$comments" |
-            while read -r id; do
-              gh api --method DELETE "repos/$GH_REPO/issues/comments/$id" < /dev/null || echo "::warning::Could not delete comment $id"
-            done
-
-          gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --method POST -f body="$body" > /dev/null
+        run: bash .github/scripts/pr-agent/result.sh
