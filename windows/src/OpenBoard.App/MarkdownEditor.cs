@@ -143,8 +143,9 @@ public sealed class MarkdownEditor
         live.Id("notes-live-preview");
         Grid.SetRow(live, 1);
         body.Children.Add(live);
-        live.Checked += (_, _) => ShowMode();
-        live.Unchecked += (_, _) => ShowMode();
+        live.IsChecked = shell.Settings.Bool(SettingKey.LiveNotesPreview);
+        live.Checked += (_, _) => SetLive(true);
+        live.Unchecked += (_, _) => SetLive(false);
         refresh.Tick += (_, _) =>
         {
             refresh.Stop();
@@ -233,8 +234,21 @@ public sealed class MarkdownEditor
         ShowMode();
     }
 
+    private void SetLive(bool on)
+    {
+        if (shell.Settings.Bool(SettingKey.LiveNotesPreview) != on) shell.Settings.Set(SettingKey.LiveNotesPreview, on);
+        ShowMode();
+    }
+
     private void ShowMode()
     {
+        // The panel and the sheet share the choice; setting the box comes back here through SetLive.
+        var on = shell.Settings.Bool(SettingKey.LiveNotesPreview);
+        if (Split != on)
+        {
+            live.IsChecked = on;
+            return;
+        }
         refresh.Stop();
         Grid.SetRow(preview, Split ? 2 : 0);
         ApplyEditorHeights();
