@@ -158,6 +158,7 @@ public sealed class Presenter
     private void AttachDismissHandlers(ContentDialog dialog)
     {
         var basePopupCount = 2;
+        var closing = false;
         dialog.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape) return;
@@ -181,22 +182,15 @@ public sealed class Presenter
             basePopupCount = Math.Max(1, popups.Count);
             backdropHandler = (_, e) =>
             {
-                if (!shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick)) return;
-                if (dialog.XamlRoot is { } xamlRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Count > basePopupCount) return;
+                // The same click reaches every element hooked below; the first one decides.
+                if (e.Handled && closing) return;
+                var menuIsOpen = dialog.XamlRoot is { } xamlRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Count > basePopupCount;
                 var point = e.GetCurrentPoint(null).Position;
                 var origin = card.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
-                var inside = point.X >= origin.X && point.Y >= origin.Y
-                    && point.X <= origin.X + card.ActualWidth
-                    && point.Y <= origin.Y + card.ActualHeight;
-                if (inside) return;
-                if (dialog.Tag is TaskSheet.SheetSession session && !session.IsClean())
-                {
-                    e.Handled = true;
-                    promptUnsaved = true;
-                    dialog.Hide();
-                    return;
-                }
-                if (dialog.Tag is Func<bool> canBackdropDismiss && !canBackdropDismiss()) return;
+                if (!OutsideClick.Closes(shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick), menuIsOpen,
+                    point.X - origin.X, point.Y - origin.Y, card.ActualWidth, card.ActualHeight, dialog.Tag as Func<bool>)) return;
+                if (dialog.Tag is TaskSheet.SheetSession session && !session.IsClean()) promptUnsaved = true;
+                closing = true;
                 e.Handled = true;
                 dialog.Hide();
             };
