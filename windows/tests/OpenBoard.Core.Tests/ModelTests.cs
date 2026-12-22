@@ -487,7 +487,9 @@ public class ModelTests
 
         var history = model.History(model.Tasks.First(item => item.Id == task.Id));
         var highEntry = history.First(change => change.Field == "priority" && change.NewValue == "High");
-        Assert.True(highEntry.Seq > 0);
+        Assert.True(highEntry.CanRestore);
+        Assert.False((highEntry with { Field = "agent" }).CanRestore);
+        Assert.False((highEntry with { Field = "links" }).CanRestore);
 
         model.RestoreChange(highEntry);
         Assert.Equal(Priority.High, model.Tasks.First(item => item.Id == task.Id).Priority);

@@ -150,6 +150,11 @@ public sealed record TaskItem
 public sealed record TaskChange
 {
     public long Seq { get; set; }
+
+    /// Whether the core can set this entry's value back: links, claims, and creation have nothing to restore.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanRestore => Seq > 0 && Field is not ("created" or "agent" or "links" or "commit date");
+
     public string TaskId { get; set; } = "";
     public long At { get; set; }
     public string Field { get; set; } = "";

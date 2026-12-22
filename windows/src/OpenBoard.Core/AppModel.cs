@@ -324,7 +324,7 @@ public sealed class AppModel : INotifyPropertyChanged
     /// Sets back what a History entry set, as a new edit every device takes.
     public void RestoreChange(TaskChange change)
     {
-        if (change.Seq <= 0 || change.Field == "created") return;
+        if (!change.CanRestore) return;
         Attempt(() => Store.RestoreChange($"t{change.Seq}"));
         Reload();
     }

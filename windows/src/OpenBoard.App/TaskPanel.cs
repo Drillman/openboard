@@ -462,7 +462,7 @@ public sealed class TaskPanel
             var headerRight = Ui.Row(4);
             headerRight.VerticalAlignment = VerticalAlignment.Center;
             Button? revert = null;
-            if (change.Seq > 0 && change.Field != "created")
+            if (change.CanRestore)
             {
                 var entry = change;
                 var tip = entry.Field == "deleted" ? "Bring this work item back" : "Revert the change";
