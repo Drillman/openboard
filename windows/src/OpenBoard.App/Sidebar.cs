@@ -428,12 +428,11 @@ public sealed class SidebarView
             if (pressed != e.Pointer.PointerId) return;
             var point = e.GetCurrentPoint(dots);
             if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
-            if (Math.Abs(point.Position.X - start) < 5 && target is null) return;
-            var next = dots.Children.OfType<Button>().FirstOrDefault(candidate =>
-            {
-                var p = e.GetCurrentPoint(candidate).Position;
-                return p.X >= -3 && p.X <= candidate.ActualWidth + 3 && p.Y >= 0 && p.Y <= candidate.ActualHeight;
-            });
+            if (target is null && !DotDrag.Starts(start, point.Position.X)) return;
+            var buttons = dots.Children.OfType<Button>().ToList();
+            var index = DotDrag.Target(buttons.Select(dot => ((double)dot.ActualOffset.X, dot.ActualWidth)).ToList(),
+                dots.ActualHeight, point.Position.X, point.Position.Y);
+            var next = index < 0 ? null : buttons[index];
             if (target == next) return;
             if (target is not null) target.BorderBrush = Ui.Transparent;
             target = next;
