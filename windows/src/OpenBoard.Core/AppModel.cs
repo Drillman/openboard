@@ -1201,7 +1201,13 @@ public sealed class AppModel : INotifyPropertyChanged
             Title = title, Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority, DueDate = draft.DueDate,
             ModuleId = draft.ModuleId,
         }, baseTask);
-        if (!baseTask.LabelIds.ToHashSet().SetEquals(draft.LabelIds)) Attempt(() => Store.SetTaskLabels(id, draft.LabelIds));
+        if (!baseTask.LabelIds.ToHashSet().SetEquals(draft.LabelIds))
+        {
+            // Only the labels this sheet added or removed; one an agent added meanwhile stays.
+            var now = Attempt(() => Store.Tasks(task.ProjectId))?.FirstOrDefault(item => item.Id == id) ?? task;
+            var labels = now.LabelIds.Except(baseTask.LabelIds.Except(draft.LabelIds)).Union(draft.LabelIds.Except(baseTask.LabelIds));
+            Attempt(() => Store.SetTaskLabels(id, labels));
+        }
         if (draft.LaneId != baseTask.LaneId && LanesFor(task.ProjectId).FirstOrDefault(lane => lane.Id == draft.LaneId) is { } target)
         {
             MoveTask(id, target, 0);
