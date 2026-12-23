@@ -112,7 +112,7 @@ compile only with TEST_TOOLS, never into the shipped app. Tests and tools use a 
 --store in /tmp, or in %TEMP% on Windows) and never touch the real store (~/Library/Application Support/OpenBoard/ on a Mac, \
 ~/.local/share/OpenBoard/ on Linux, %APPDATA%\\OpenBoard\\ on Windows).
 10. Tests. A new or changed rule in core/ comes with a Rust test in the same change; Windows core logic has xunit tests in \
-windows/tests/OpenBoa1rd.Core.Tests, and the Linux app has cargo tests. Flag changed behavior without a test.
+windows/tests/OpenBoard.Core.Tests, and the Linux app has cargo tests. Flag changed behavior without a test.
 11. Docs, scope and product fit. A feature added, finished, changed or removed in an app updates its FEATURE_PARITY.md row \
 and the Summary counts. A change to the openboard command or MCP tools updates the guide part of AGENTS.md; a change to \
 what the second part describes (layout, rules, tools) updates that part. A pull request does one thing on one platform (a \
