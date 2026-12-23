@@ -148,6 +148,17 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            let backlogIsFolded = model.flatMap { model in model.backlogLane.map(model.isFolded) } ?? false
+            Button(backlogIsFolded ? "Unfold Backlog" : "Fold Backlog") {
+                if let model, let lane = model.backlogLane { model.setFolded(!model.isFolded(lane), lanes: [lane]) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(!hasProject || model?.backlogLane == nil)
+            Button("Unfold All Lanes") {
+                if let model { model.setFolded(false, lanes: model.lanes) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option, .shift])
+            .disabled(!hasProject)
             Menu("Project Overview") {
                 ForEach(Array(OverviewStyle.allCases.enumerated()), id: \.element) { index, style in
                     Button {
@@ -218,6 +229,9 @@ struct AppCommands: Commands {
                 .disabled(selectedTask == nil)
             Button("Add Link…") { if let model, let selectedTask { model.taskAddingLink = selectedTask } }
                 .keyboardShortcut("l")
+                .disabled(selectedTask == nil)
+            Button("Attach File…") { if let model, let selectedTask { model.chooseAttachments(for: selectedTask) } }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(selectedTask == nil)
             Divider()
             Button("Move to Next Lane") { moveSelectedTask(by: 1) }

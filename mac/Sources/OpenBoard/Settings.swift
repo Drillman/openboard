@@ -1,4 +1,5 @@
 import AppKit
+import OpenBoardCore
 import SwiftUI
 
 enum SettingKey {
@@ -15,6 +16,7 @@ enum SettingKey {
     static let showLabels = "showLabels"
     static let showModule = "showModule"
     static let showBacklogColumn = "showBacklogColumn"
+    static let foldedLanes = "foldedLanes"
     static let workLayout = "workLayout"
     static let doneWindow = "doneWindow"
     static let swimlanes = "swimlanes"
@@ -62,6 +64,7 @@ enum SettingKey {
             showLabels: true,
             showModule: true,
             showBacklogColumn: true,
+            foldedLanes: "",
             workLayout: WorkLayout.kanban.rawValue,
             doneWindow: DoneWindow.month.rawValue,
             swimlanes: SwimlaneGroup.none.rawValue,
@@ -88,6 +91,23 @@ enum SettingKey {
             pageCornerRadius: PageFrame.defaultCornerRadius,
             pageFrameInFullScreen: FullScreenFrame.keep.rawValue,
         ])
+    }
+}
+
+/// The lanes folded on the Kanban board, by id, so every project has its own.
+struct FoldedLanes: RawRepresentable, Equatable {
+    private(set) var ids: Set<String>
+
+    init(rawValue: String = "") {
+        ids = Set(rawValue.split(separator: ",").map(String.init))
+    }
+
+    var rawValue: String { ids.sorted().joined(separator: ",") }
+
+    func contains(_ lane: Lane) -> Bool { ids.contains(lane.id) }
+
+    mutating func set(_ lane: Lane, folded: Bool) {
+        if folded { ids.insert(lane.id) } else { ids.remove(lane.id) }
     }
 }
 
