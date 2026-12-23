@@ -280,6 +280,9 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "export_json" => to_json(store.export_json()),
         "export_project_json" => to_json(store.export_project_json(a.get("project_id")?)),
         "import_json" => to_json(store.import_json(a.get("json")?, a.get::<ImportMode>("mode")?)),
+        "export_bundle" => to_json(store.export_bundle(a.get("destination")?)),
+        "export_project_bundle" => to_json(store.export_project_bundle(a.get("project_id")?, a.get("destination")?)),
+        "import_bundle" => to_json(store.import_bundle(a.get("source")?, a.get::<ImportMode>("mode")?)),
         "import_external" => to_json(store.import_external(a.get("project_id")?, a.get("content")?)),
         _ => return Err(format!("Unknown store method '{method}'.")),
     })
@@ -602,6 +605,27 @@ mod tests {
         assert!(!path_buf.exists());
         assert_eq!(ok(call(&store, "attachments", &json!({ "task_id": task["id"] }))), json!([]));
 
+        let readded =
+            ok(call(&store, "add_attachment", &json!({ "task_id": task["id"], "source_path": src.to_string_lossy() })));
+        let bundle = root.join("bundle");
+        let exported = ok(call(&store, "export_bundle", &json!({ "destination": bundle.to_string_lossy() })));
+        assert_eq!(exported["attachments_copied"], 1);
+        let project_bundle = root.join("project-bundle");
+        let p_exported = ok(call(
+            &store,
+            "export_project_bundle",
+            &json!({ "project_id": project["id"], "destination": project_bundle.to_string_lossy() }),
+        ));
+        assert_eq!(p_exported["attachments_copied"], 1);
+
+        let dst = ProjectStore::open(root.join("dst/store.sqlite").to_string_lossy().into_owned()).unwrap();
+        let imported =
+            ok(call(&dst, "import_bundle", &json!({ "source": bundle.to_string_lossy(), "mode": "replace" })));
+        assert_eq!(imported["attachments_copied"], 1);
+        let dst_path = ok(call(&dst, "attachment_path", &json!({ "id": readded["id"] })));
+        assert_eq!(std::fs::read(dst_path.as_str().unwrap()).unwrap(), b"hello");
+
+        drop(dst);
         drop(store);
         std::fs::remove_dir_all(&root).unwrap();
     }

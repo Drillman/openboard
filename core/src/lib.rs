@@ -27,7 +27,7 @@ pub use model::{
 };
 pub use search::SearchResults;
 pub use store::ProjectStore;
-pub use transfer::{ImportMode, ImportSummary};
+pub use transfer::{BundleSummary, ImportMode, ImportSummary};
 
 /// The `openboard` command, for the app's executable when it starts under that name.
 #[uniffi::export]

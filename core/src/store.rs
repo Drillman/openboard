@@ -15,7 +15,7 @@ use crate::model::{
     validate_date,
 };
 use crate::search::{SearchIndex, SearchResults};
-use crate::transfer::{self, ImportMode, ImportSummary};
+use crate::transfer::{self, BundleSummary, ImportMode, ImportSummary};
 
 pub const IN_MEMORY: &str = ":memory:";
 
@@ -1257,6 +1257,70 @@ impl ProjectStore {
 
     pub fn import_json(&self, json: String, mode: ImportMode) -> Result<ImportSummary, CoreError> {
         transfer::import(&mut self.connection(), &json, mode)
+    }
+
+    /// Exports the entire store plus present attachment files into a new directory bundle
+    /// (`data.json` + `attachments/`). Daily JSON backups (`export_json`) stay metadata-only.
+    pub fn export_bundle(&self, destination: String) -> Result<BundleSummary, CoreError> {
+        let (json, attachments, projects, tasks) = transfer::export_snapshot(&self.connection(), None)?;
+        transfer::write_bundle(
+            &json,
+            &attachments,
+            self.attachments_dir.as_deref(),
+            Path::new(&destination),
+            projects,
+            tasks,
+        )
+    }
+
+    /// Exports one project plus its present attachment files into a new directory bundle.
+    pub fn export_project_bundle(&self, project_id: String, destination: String) -> Result<BundleSummary, CoreError> {
+        let (json, attachments, projects, tasks) = transfer::export_snapshot(&self.connection(), Some(&project_id))?;
+        transfer::write_bundle(
+            &json,
+            &attachments,
+            self.attachments_dir.as_deref(),
+            Path::new(&destination),
+            projects,
+            tasks,
+        )
+    }
+
+    /// Imports a directory bundle (`data.json` + `attachments/`), copying eligible attachment files
+    /// into this store's `attachments/` directory. Requires a file-backed store.
+    pub fn import_bundle(&self, source: String, mode: ImportMode) -> Result<BundleSummary, CoreError> {
+        let target_dir = attachments::require_dir(self.attachments_dir.as_deref())?.to_path_buf();
+        let bundle_dir = Path::new(&source);
+        let bundle = transfer::read_and_validate_bundle(bundle_dir)?;
+        let (existing_tasks, existing_keys) = if mode == ImportMode::Merge {
+            let connection = self.connection();
+            let tasks = db::all_tasks(&connection)?.into_iter().map(|t| t.id).collect();
+            let keys = db::attachments(&connection, None)?.into_iter().map(|a| (a.storage_key, a.id)).collect();
+            (tasks, keys)
+        } else {
+            (HashSet::new(), HashMap::new())
+        };
+        let (created_keys, attachments_copied, attachments_missing) = transfer::stage_bundle_attachments(
+            &bundle,
+            bundle_dir,
+            &target_dir,
+            &existing_tasks,
+            &existing_keys,
+            mode,
+        )?;
+        let result = transfer::import(&mut self.connection(), &bundle.json, mode);
+        match result {
+            Ok(summary) => Ok(BundleSummary {
+                projects: summary.projects,
+                tasks: summary.tasks,
+                attachments_copied,
+                attachments_missing,
+            }),
+            Err(error) => {
+                attachments::remove_files_best_effort(Some(&target_dir), &created_keys);
+                Err(error)
+            }
+        }
     }
 
     pub fn import_external(&self, project_id: String, content: String) -> Result<i64, CoreError> {
