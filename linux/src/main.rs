@@ -103,6 +103,15 @@ pub struct State {
 }
 
 impl State {
+    /// The selected task, destination lane and insertion index for Ctrl+[ and Ctrl+].
+    fn keyboard_move_target(&self, step: isize) -> Option<(String, String, u32)> {
+        let selected = self.selected.as_ref()?;
+        let task = self.tasks.iter().find(|task| &task.id == selected)?;
+        let current = self.lanes.iter().position(|lane| lane.id == task.lane_id)?;
+        let destination = self.lanes.get(current.checked_add_signed(step)?)?;
+        Some((task.id.clone(), destination.id.clone(), 0))
+    }
+
     /// Hidden by Ctrl S, and while a narrow window shows the task panel.
     pub fn sidebar_shown(&self) -> bool {
         self.sidebar && !(self.compact && self.selected.is_some())
@@ -372,15 +381,9 @@ impl App {
     }
 
     /// Ctrl+[ and Ctrl+] move the selected work item to the top of the previous or next lane.
-    pub fn move_selected(self: &Rc<Self>, step: i64) {
-        let (task_id, lane_id) = {
-            let s = self.st.borrow();
-            let Some(task) = s.selected.as_ref().and_then(|id| s.tasks.iter().find(|t| &t.id == id)) else { return };
-            let Some(at) = s.lanes.iter().position(|l| l.id == task.lane_id) else { return };
-            let Some(lane) = usize::try_from(at as i64 + step).ok().and_then(|i| s.lanes.get(i)) else { return };
-            (task.id.clone(), lane.id.clone())
-        };
-        self.act(self.store.move_task(task_id, lane_id, 0));
+    pub fn move_selected(self: &Rc<Self>, step: isize) {
+        let Some((task_id, lane_id, index)) = self.st.borrow().keyboard_move_target(step) else { return };
+        self.act(self.store.move_task(task_id, lane_id, index));
     }
 
     pub fn done_selected(self: &Rc<Self>) {
@@ -642,4 +645,30 @@ fn main() -> glib::ExitCode {
         None => build(application),
     });
     application.run_with_args::<&str>(&[])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_moves_target_the_top_of_adjacent_lanes_and_stop_at_the_edges() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let project = store.create_project("Keyboard moves".into()).unwrap();
+        let lanes = store.lanes(project.id.clone()).unwrap();
+        for lane in &lanes {
+            store.create_task(lane.id.clone(), "First".into(), false).unwrap();
+            store.create_task(lane.id.clone(), "Second".into(), false).unwrap();
+        }
+        let tasks = store.tasks(project.id).unwrap();
+        let mut state = State { lanes, tasks, ..Default::default() };
+
+        for (i, lane) in state.lanes.iter().enumerate() {
+            let task = state.tasks.iter().find(|task| task.lane_id == lane.id).unwrap();
+            state.selected = Some(task.id.clone());
+            let target = |lane: &Lane| (task.id.clone(), lane.id.clone(), 0);
+            assert_eq!(state.keyboard_move_target(1), state.lanes.get(i + 1).map(target));
+            assert_eq!(state.keyboard_move_target(-1), state.lanes[..i].last().map(target));
+        }
+    }
 }
