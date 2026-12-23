@@ -60,6 +60,7 @@ final class TrafficLights {
     // Read in deinit to remove them; only touched on the main thread.
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     private var isPlacing = false
+    private var isPlacingAgain = false
     private var appearance: NSKeyValueObservation?
 
     init(window: NSWindow) {
@@ -110,6 +111,7 @@ final class TrafficLights {
             frame.origin.y = window.frame.height - height
             container.frame = frame
         }
+        var isRefused = false
         for (index, kind) in Self.kinds.enumerated() {
             guard let button = window.standardWindowButton(kind) else { continue }
             let size = button.frame.size
@@ -118,6 +120,17 @@ final class TrafficLights {
                 y: bar.isFlipped ? Self.center.y - size.height / 2 : bar.bounds.height - Self.center.y - size.height / 2
             )
             if button.frame.origin != origin { button.setFrameOrigin(origin) }
+            if button.frame.origin != origin { isRefused = true }
+        }
+        // AppKit ignores a move of the button it is moving itself. Laying out the title bar, it moves the
+        // zoom button last, so no later move put that one back: place them again once AppKit is done.
+        guard isRefused, !isPlacingAgain else { return }
+        isPlacingAgain = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.place()
+                self?.isPlacingAgain = false
+            }
         }
     }
 }
