@@ -27,9 +27,9 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 99 | 12 | 13 | 124 |
-| Windows | 79 | 27 | 18 | 124 |
-| Linux | 28 | 49 | 47 | 124 |
+| macOS | 100 | 12 | 13 | 125 |
+| Windows | 80 | 27 | 18 | 125 |
+| Linux | 29 | 49 | 47 | 125 |
 
 Headline gaps:
 
@@ -178,6 +178,7 @@ Headline gaps:
 | Blocked chip on board (unfinished blocker) | ✅ board cards only | ✅ board cards only | ❌ |
 | Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ❌ | ❌ CLI (`connections`) |
 | Outside links create/disconnect in GUI | ❌ CLI/connector only | ❌ CLI only | ❌ CLI only |
+| File attachments on work items | ✅ GlassGroup section, drag & drop, NSOpenPanel multi-select, QuickLook thumbnails, Open, Show in Finder, Remove, missing-file state, ⇧⌘A, clipboard image paste | ✅ Picker, drag & drop, thumbnails, open, reveal in Explorer, remove, and missing-file state in TaskPanel | ✅ FileDialog multi-select, DropTarget, gdk_pixbuf thumbnails, gio open, FileManager1 reveal (w/ parent-dir fallback), confirm-gated remove, missing-file state |
 | Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ❌ C# model drops the fields; stored commits silently preserved | ❌ GUI; values preserved untouched through edits / CLI |
 | Commit details (full `git show`, open on GitHub/GitNav) | ✅ local sheet + external destinations (setting), Open Commit ⌥⌘O | ❌ | ❌ |
 | History tab per task | ✅ actor + sync outcome (applied/older/refused) | ✅ actor + relative time | ◐ field, values, timestamp; no actor, no outcome |
