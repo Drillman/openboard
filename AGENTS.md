@@ -27,7 +27,7 @@ openboard tasks WEB [--status doing] [--label Bug] [--module Launch] [--blocked]
                                                     open work items in board order (--blocked shows only blocked items,
                                                     --all adds done, --archived lists the archived ones instead)
 openboard next [WEB] [--label Bug] [--module Launch] top open To Do item by priority, due date, and position
-openboard show WEB-12                               one item with notes and change history (each entry includes `actor`)
+openboard show WEB-12                               one item with notes, links, attachments, and change history (each entry includes `actor`)
 openboard search "header bug" [--limit 20]          search every project
 openboard add WEB "Title" [--notes …] [--status todo] [--priority high] [--type bug]
               [--commit-id abc1234]
@@ -62,6 +62,9 @@ openboard restore-change t12                        set back the value that Hist
                                                     new edit (brings back an item deleted elsewhere)
 openboard link WEB-12 blocks WEB-15                 link items (`blocks`, `relates`) or add `evidence` (<url-or-path>)
 openboard unlink WEB-12 <link-id>                   remove a link by its id from `show`
+openboard attach WEB-12 /path/to/file [--name …]    copy a local file (up to 100 MB) onto an item
+openboard attachments WEB-12                        list an item's attachments with `path` and `exists`
+openboard detach WEB-12 <attachment-id>             remove an attachment by its id from `show` or `attachments`
 openboard connect WEB-12 github "o/r#24" [--url …]  for connectors (command only): tie an item to one
                                                     outside item per connector (again moves it)
 openboard connections [WEB-12] [--connector github] [--outside-id "o/r#24"]
@@ -93,7 +96,7 @@ openboard discard-changes --after SEQ               take back this device's own 
 openboard batch < CALLS                             many calls, one transaction: JSON lines like
                                                     {"tool": "update_task", "args": {"id": "WEB-12", …}};
                                                     "$1.id" is call 1's answer's id; the first failure
-                                                    saves nothing (no delete, export, or import)
+                                                    saves nothing (no delete, detach, export, or import)
 openboard connector list | show ID                  installed connectors, their settings and last run
 openboard connector add FOLDER [--yes]              shows what it asks for; --yes adds it (an update
                                                     keeps its settings and secrets)
@@ -119,6 +122,8 @@ permissions allow (`read`, `write-tasks`, `links`, `create`, `delete`, `apply`).
 
 Notes are Markdown (headings, lists, `- [ ]` checklists, quotes, code, bold, italic, links); the app shows them formatted.
 
+Attachments are local copies (up to 100 MB) stored in `attachments/` beside the database; `attachments` and `show` include each file's `path` and `exists` flag, and `detach` / `remove_attachment` refuse ids from another item.
+
 Link each project to a local Git working tree in Project Settings or with `openboard repository`. Commit IDs resolve to a full commit hash and Git's exact committer timestamp (ISO 8601 with timezone). The timestamp is read-only; only its visibility changes. The UI shows seven characters and copies the full hash; agent output and exports retain the full hash. `--no-commit-id` unlinks the commit and clears its derived timestamp. Repository paths are machine-local and excluded from exports. Existing resolved commits remain readable when the repository is offline.
 
 `--label` repeats; on `edit` it replaces all labels, while `--add-label` and `--remove-label`
@@ -131,7 +136,7 @@ while MCP records the client's `clientInfo.name` and app edits record `""`.
 Add it to Claude Code with `claude mcp add openboard -- openboard mcp`. Tools: `set_project_repository`, `list_projects`,
 `list_tasks`, `next_task`, `get_task`, `search_tasks`, `create_task`, `create_tasks`, `create_label`, `create_module`,
 `update_task`, `claim_task`, `release_task`, `archive_task`, `restore_task`, `link_task`, `unlink_task`,
-`get_history`, `restore_change`. They take the same fields as the command, in snake_case (`append_notes`,
+`list_attachments`, `add_attachment`, `remove_attachment`, `get_history`, `restore_change`. They take the same fields as the command, in snake_case (`append_notes`,
 `add_labels`, `include_done`, `archived`, `agent_session`, `blocked`). There is no delete tool: archive instead, which
 the user can undo in the app. Export, import, connector links (`connect` and the rest), and creating or editing
 projects and lanes (and editing labels and modules) are on the command only;
@@ -170,8 +175,8 @@ on Linux, and `%APPDATA%\OpenBoard\OpenBoard.sqlite` on Windows. Pass `--store <
 
 # Working on OpenBoard's code
 
-For agents and people changing OpenBoard itself. A native macOS project manager for one person:
-Rust core plus a SwiftUI app, local SQLite data, no server, no Xcode project.
+For agents and people changing OpenBoard itself. OpenBoard is a local project manager for one person.
+The macOS, Windows, and Linux apps share a Rust core and SQLite file format.
 
 ## Layout
 
@@ -230,7 +235,7 @@ Rust core plus a SwiftUI app, local SQLite data, no server, no Xcode project.
 # The Windows app
 
 `windows/` is the native Windows port: WinUI 3 on the Windows App SDK, in C# (.NET 8), on the same Rust
-core and the same SQLite file format. Its parity checklist is `windows/PARITY.md`.
+core and the same SQLite file format. Compare all three apps in [FEATURE_PARITY.md](FEATURE_PARITY.md).
 
 - `core/src/ffi.rs` is a small C ABI over `ProjectStore`: `ob_store_open`, `ob_store_call(handle, method, args_json)`, `ob_string_free`, `ob_store_close`, plus `ob_default_store_path`, `ob_guide`. Every call takes and returns JSON (`{"ok":…}` or `{"error":{"kind","message"}}`), so the bridge is one function and the rules stay in Rust. A new store method gets a case there and a Rust test.
 - `windows/src/OpenBoard.Core/` (net8.0, no UI): `Native.cs` (LibraryImport and a SafeHandle), `ProjectStore.cs` (typed calls), `Models.cs`, and the ports of the Swift app's logic: `AppModel.cs` (state, presentations, every action), `Settings.cs` (a JSON file beside the store), `Markdown.cs` (the Live Preview styler and syntax colors), `PaletteCommands.cs`, `Backups.cs`, `SeedData.cs`, `AppIconArt.cs` (the 10 icon styles, drawn without SF Symbols). `windows/tests/OpenBoard.Core.Tests` (xunit) runs it against the real Rust DLL; it also runs on Linux.
