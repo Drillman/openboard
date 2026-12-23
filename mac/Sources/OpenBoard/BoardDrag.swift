@@ -20,6 +20,8 @@ final class BoardGeometry {
     private(set) var cards: [String: CGRect] = [:]
     private(set) var cellCards: [String: [String: CGRect]] = [:]
     var cellMeta: [String: (laneID: String, swimlaneKey: String)] = [:]
+    /// Folded lanes (or their swimlane cells). They show no cards, so a drop lands on top of the lane.
+    var folded: Set<String> = []
     private var cardMeasurements: [String: [UUID: (generation: Int, frame: CGRect, laneID: String?)]] = [:]
     private var contentOrigins: [String: CGPoint] = [:]
     private var nextGeneration = 0
@@ -148,6 +150,8 @@ final class DragPointer {
     var isLifted = false
     /// Where the card glides after the mouse comes up: its landing slot, or back home.
     var landing: CGPoint?
+    /// The card shrinks away into a folded lane.
+    var isTuckedAway = false
 
     var origin: CGPoint {
         landing ?? CGPoint(x: location.x - grabOffset.width, y: location.y - grabOffset.height)
@@ -244,7 +248,9 @@ final class BoardDrag: NSObject {
             let targetKey = target.targetKey
             model.dragging?.isLanding = true
             let measured = geometry.placeholders[targetKey].flatMap { $0.slot == target.slot ? $0.frame.origin : nil }
-            let landing = measured ?? (allowEstimate ? estimatedOrigin(target, taskID: task.id, model: model) : nil)
+            let isFolded = geometry.folded.contains(targetKey)
+            let landing = isFolded ? foldedOrigin(targetKey)
+                : measured ?? (allowEstimate ? estimatedOrigin(target, taskID: task.id, model: model) : nil)
             guard let landing else {
                 if allowEstimate {
                     returnHome(task.id, model: model)
@@ -299,7 +305,7 @@ final class BoardDrag: NSObject {
             #if TEST_TOOLS
             testLandingOrigin = landing
             #endif
-            glide(to: landing) {
+            glide(to: landing, tuckedAway: isFolded) {
                 completion.animationFinished = true
                 completion.finishIfReady()
             }
@@ -411,7 +417,11 @@ final class BoardDrag: NSObject {
                 guard let rawViewport = geometry.viewports[key] else { return false }
                 let clipped = swimlanesViewport.map { rawViewport.intersection($0) } ?? rawViewport
                 return !clipped.isNull && clipped.insetBy(dx: -reach, dy: -4).contains(location)
-            }), let rawViewport = geometry.viewports[hit.key], let order = geometry.orders[hit.key]
+            }) else { return nil }
+            if geometry.folded.contains(hit.key) {
+                return DropTarget(laneID: hit.value.laneID, slot: 0, swimlaneKey: hit.value.swimlaneKey)
+            }
+            guard let rawViewport = geometry.viewports[hit.key], let order = geometry.orders[hit.key]
             else { return nil }
             let viewport = swimlanesViewport.map { rawViewport.intersection($0) } ?? rawViewport
             let key = hit.key
@@ -426,7 +436,9 @@ final class BoardDrag: NSObject {
         }
         guard let lane = model.lanes.first(where: {
             geometry.lanes[$0.id]?.insetBy(dx: -reach, dy: 0).contains(location) ?? false
-        }), let viewport = geometry.viewports[lane.id], let order = geometry.orders[lane.id]
+        }) else { return nil }
+        if geometry.folded.contains(lane.id) { return DropTarget(laneID: lane.id, slot: 0) }
+        guard let viewport = geometry.viewports[lane.id], let order = geometry.orders[lane.id]
         else { return nil }
         if let current = dragging.target, current.laneID == lane.id, current.swimlaneKey == nil,
            let placeholder = geometry.placeholders[lane.id], placeholder.slot == current.slot,
@@ -436,9 +448,10 @@ final class BoardDrag: NSObject {
         return DropTarget(laneID: lane.id, slot: slot)
     }
 
-    private func glide(to point: CGPoint, then finish: @escaping () -> Void) {
+    private func glide(to point: CGPoint, tuckedAway: Bool = false, then finish: @escaping () -> Void) {
         withAnimation(Self.landingMotion, completionCriteria: .removed) {
             pointer.landing = point
+            pointer.isTuckedAway = tuckedAway
             pointer.isLifted = false
         } completion: {
             finish()
@@ -459,6 +472,7 @@ final class BoardDrag: NSObject {
         pointer.task = nil
         pointer.landing = nil
         pointer.isLifted = false
+        pointer.isTuckedAway = false
         NSCursor.pop()
     }
 
@@ -486,9 +500,16 @@ final class BoardDrag: NSObject {
         geometry.viewports[laneID] = nil
         geometry.clearPlaceholders(laneID: laneID)
         geometry.lanes[laneID] = nil
+        geometry.folded.remove(laneID)
         if let task = pendingDrop, model.dragging?.target?.targetKey == laneID {
             returnHome(task.id, model: model)
         }
+    }
+
+    /// Centers the lifted card on a folded lane, at the height it was let go.
+    private func foldedOrigin(_ targetKey: String) -> CGPoint? {
+        guard let lane = geometry.lanes[targetKey] else { return nil }
+        return CGPoint(x: lane.midX - pointer.size.width / 2, y: pointer.origin.y)
     }
 
     /// Approximate only the animation; the database index still comes from the selected slot.
@@ -578,7 +599,10 @@ final class BoardDrag: NSObject {
     }
 
     private func laneUnderPointer() -> String? {
-        geometry.viewports.first { $0.value.minX <= pointer.location.x && pointer.location.x <= $0.value.maxX }?.key
+        geometry.viewports.first {
+            !geometry.folded.contains($0.key)
+                && $0.value.minX <= pointer.location.x && pointer.location.x <= $0.value.maxX
+        }?.key
     }
 
     private func scrollVelocity() -> CGVector {
@@ -653,7 +677,8 @@ struct LiftedCard: View {
             .frame(width: pointer.size.width)
             .shadow(color: .black.opacity(pointer.isLifted ? 0.2 : 0), radius: pointer.isLifted ? 16 : 0,
                     y: pointer.isLifted ? 10 : 0)
-            .scaleEffect(pointer.isLifted ? 1.03 : 1)
+            .scaleEffect(pointer.isTuckedAway ? 0.1 : pointer.isLifted ? 1.03 : 1)
+            .opacity(pointer.isTuckedAway ? 0 : 1)
             .rotationEffect(.degrees(pointer.isLifted ? 1.2 : 0))
             .offset(x: pointer.origin.x, y: pointer.origin.y)
             .allowsHitTesting(false)
