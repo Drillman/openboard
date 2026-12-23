@@ -470,4 +470,34 @@ public class ModelTests
         Assert.Equal("Renamed on board", afterRename.Title);
         Assert.Equal(Priority.Low, afterRename.Priority);
     }
+
+    [Fact]
+    public void RestoreChangeRevertsAHistoryEntry()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var web = model.Projects[0];
+        model.Destination = Destination.Project(web.Id);
+        var task = model.Tasks[0];
+
+        model.SetPriority(Priority.High, task);
+        var afterHigh = model.Tasks.First(item => item.Id == task.Id);
+        model.SetPriority(Priority.Urgent, afterHigh);
+        Assert.Equal(Priority.Urgent, model.Tasks.First(item => item.Id == task.Id).Priority);
+
+        var history = model.History(model.Tasks.First(item => item.Id == task.Id));
+        var highEntry = history.First(change => change.Field == "priority" && change.NewValue == "High");
+        Assert.True(highEntry.CanRestore);
+        Assert.False((highEntry with { Field = "agent" }).CanRestore);
+        Assert.False((highEntry with { Field = "links" }).CanRestore);
+
+        model.RestoreChange(highEntry);
+        Assert.Equal(Priority.High, model.Tasks.First(item => item.Id == task.Id).Priority);
+
+        // Restoring the "created" entry is ignored cleanly without error.
+        var created = history.First(change => change.Field == "created");
+        model.RestoreChange(created);
+        Assert.Equal(Priority.High, model.Tasks.First(item => item.Id == task.Id).Priority);
+        Assert.Null(model.ErrorMessage);
+    }
 }

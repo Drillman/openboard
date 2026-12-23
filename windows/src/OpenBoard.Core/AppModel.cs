@@ -321,6 +321,14 @@ public sealed class AppModel : INotifyPropertyChanged
         catch (CoreException) { return new List<TaskChange>(); }
     }
 
+    /// Sets back what a History entry set, as a new edit every device takes.
+    public void RestoreChange(TaskChange change)
+    {
+        if (!change.CanRestore) return;
+        Attempt(() => Store.RestoreChange($"t{change.Seq}"));
+        Reload();
+    }
+
     public bool IsBlocked(string taskId) => blockedTaskIds.Contains(taskId);
 
     public List<ItemLink> LinksFor(string taskId)
