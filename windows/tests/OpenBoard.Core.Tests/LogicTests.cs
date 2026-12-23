@@ -87,7 +87,7 @@ public class MarkdownTests
     [Fact]
     public void NotesKeepListsEmphasisLinksAndImages()
     {
-        const string text = "# Testing\n\nSome items:\n- [x] sad\n\n- asd\n1. first\n**bold** and *italic*\n[site](https://example.com) and https://example.com/docs\n![shot](https://example.com/shot.png)";
+        const string text = "# Testing\n\nSome items:\n- [x] sad\n\n- asd\n1. first\n**bold** and *italic*\n[site](https://example.com) and https://example.com/docs\n![shot](attachments/shot.png)";
         var result = MarkdownStyler.Style(text, null);
         Assert.Equal(1, result.Lines[0].HeadingLevel);
         Assert.Equal(MdSymbol.Checked, result.Lines[3].Symbol);
@@ -97,14 +97,14 @@ public class MarkdownTests
         Assert.Contains(result.Spans, span => span.Style.HasFlag(MdStyle.Italic) && text.Substring(span.Start, span.Length) == "italic");
         Assert.Contains(result.Spans, span => span.Link == "https://example.com");
         Assert.Contains(result.Spans, span => span.Link == "https://example.com/docs");
-        Assert.Equal("https://example.com/shot.png", result.Lines[^1].ImageSource);
+        Assert.Equal("attachments/shot.png", result.Lines[^1].ImageSource);
         Assert.Equal("shot", result.Lines[^1].ImageAlt);
         Assert.Equal("## Title", MarkdownStyler.SetHeading("# Title", 2));
         Assert.Equal("Title", MarkdownStyler.SetHeading("## Title", 0));
         Assert.Equal("- item", MarkdownStyler.SetList("1. item", "- "));
         Assert.Equal("1. item", MarkdownStyler.SetList("- item", "1. "));
         Assert.Equal("[OpenBoard](https://example.com)", MarkdownStyler.LinkMarkup("OpenBoard", "https://example.com"));
-        Assert.Equal("![shot](C:/notes/shot.png)", MarkdownStyler.ImageMarkup("shot", "C:/notes/shot.png"));
+        Assert.Equal("![shot](attachments/shot.png)", MarkdownStyler.ImageMarkup("shot", "attachments/shot.png"));
     }
 }
 

@@ -1,6 +1,7 @@
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -8,6 +9,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using OpenBoard.Core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
@@ -19,10 +21,16 @@ public sealed class MarkdownEditor
     private const string BodyFont = "Segoe UI Variable Text, Segoe UI";
     private const double BodySize = 14;
 
+    private const long MaxPreviewImageBytes = 20 * 1024 * 1024;
+
     private readonly MainWindow shell;
+    private readonly Func<string?> notesTaskId;
+
     private readonly Grid root = new();
     private readonly Grid body = new();
+    private readonly StackPanel chrome = new() { Spacing = 4 };
     private readonly StackPanel toolbar = new() { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly Grid linkBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6), ColumnSpacing = 6 };
     private readonly RichEditBox box = new()
     {
         AcceptsReturn = true,
@@ -38,6 +46,10 @@ public sealed class MarkdownEditor
     private string text = "";
     private bool styling;
     private bool editing;
+    private Button? linkButton;
+    private TextBox? linkUrl;
+    private int linkStart;
+    private int linkLength;
     private int activeFrom = -1, activeTo = -1;
     private DateTime lastTyping;
 
@@ -47,17 +59,25 @@ public sealed class MarkdownEditor
     public FrameworkElement Element => root;
     public bool IsFocused => editing && box.FocusState != FocusState.Unfocused;
     public bool IsEditing => editing;
+    public bool IsLinkBarOpen => linkBar.Visibility == Visibility.Visible;
+
+    public void CancelLink()
+    {
+        HideLinkBar();
+        if (editing) box.Focus(FocusState.Programmatic);
+    }
 
     public FrameworkElement DetachToolbar()
     {
-        root.Children.Remove(toolbar);
+        root.Children.Remove(chrome);
         Grid.SetRow(body, 0);
-        return toolbar;
+        return chrome;
     }
 
     public void EndEditing()
     {
         if (!editing && box.FocusState == FocusState.Unfocused) return;
+        HideLinkBar();
         editing = false;
         ShowMode();
         root.IsTabStop = true;
@@ -81,13 +101,16 @@ public sealed class MarkdownEditor
         }
     }
 
-    public MarkdownEditor(MainWindow shell)
+    public MarkdownEditor(MainWindow shell, Func<string?>? notesTaskId = null)
     {
         this.shell = shell;
+        this.notesTaskId = notesTaskId ?? (() => shell.Model.SelectedTaskId);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         BuildToolbar();
-        root.Children.Add(toolbar);
+        chrome.Children.Add(toolbar);
+        chrome.Children.Add(linkBar);
+        root.Children.Add(chrome);
         body.Children.Add(preview);
         body.Children.Add(box);
         Grid.SetRow(body, 1);
@@ -106,6 +129,7 @@ public sealed class MarkdownEditor
         box.LostFocus += (_, _) =>
         {
             if (box.FocusState != FocusState.Unfocused) return;
+            if (linkBar.Visibility == Visibility.Visible) return;
             editing = false;
             ShowMode();
             FocusLost?.Invoke();
@@ -264,6 +288,13 @@ public sealed class MarkdownEditor
     {
         if (e.Key == VirtualKey.Escape && editing)
         {
+            if (linkBar.Visibility == Visibility.Visible)
+            {
+                HideLinkBar();
+                box.Focus(FocusState.Programmatic);
+                e.Handled = true;
+                return;
+            }
             EndEditing();
             e.Handled = true;
             return;
@@ -281,8 +312,8 @@ public sealed class MarkdownEditor
                 WrapSelection(e.Key == VirtualKey.B ? "**" : "*");
                 e.Handled = true;
                 break;
-            case VirtualKey.K:
-                _ = InsertLink();
+            case VirtualKey.K when shift:
+                ShowLinkBar();
                 e.Handled = true;
                 break;
             case VirtualKey.Z when !shift:
@@ -713,8 +744,45 @@ public sealed class MarkdownEditor
         toolbar.Children.Add(size);
         toolbar.Children.Add(Tool("•", "Bulleted list", () => ApplyList("- ")));
         toolbar.Children.Add(Tool("1.", "Numbered list", () => ApplyList("1. ")));
-        toolbar.Children.Add(Tool("Link", "Add link (Ctrl+K)", () => _ = InsertLink()));
+        linkButton = Tool("Link", "Add link (Ctrl+Shift+K)", ShowLinkBar);
+        toolbar.Children.Add(linkButton);
         toolbar.Children.Add(Tool("Image", "Add image", () => _ = InsertImage()));
+        BuildLinkBar();
+    }
+
+    private void BuildLinkBar()
+    {
+        linkBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        linkBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        linkBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        linkUrl = new TextBox { PlaceholderText = "https://", Text = "https://" }.Id("notes-link-url");
+        var add = new Button { Content = "Add" }.Id("notes-link-add");
+        var cancel = new Button { Content = "Cancel" }.Id("notes-link-cancel");
+        add.Click += (_, _) => ApplyLink();
+        cancel.Click += (_, _) =>
+        {
+            HideLinkBar();
+            box.Focus(FocusState.Programmatic);
+        };
+        linkUrl.KeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                ApplyLink();
+            }
+            else if (e.Key == VirtualKey.Escape)
+            {
+                e.Handled = true;
+                HideLinkBar();
+                box.Focus(FocusState.Programmatic);
+            }
+        };
+        Grid.SetColumn(add, 1);
+        Grid.SetColumn(cancel, 2);
+        linkBar.Children.Add(linkUrl);
+        linkBar.Children.Add(add);
+        linkBar.Children.Add(cancel);
     }
 
     private static Button Tool(string label, string tip, Action click)
@@ -775,49 +843,64 @@ public sealed class MarkdownEditor
 
     private void ApplyList(string marker) => ReplaceLine(line => MarkdownStyler.SetList(line, marker));
 
-    private async Task InsertLink()
+    private void ShowLinkBar()
     {
         EnsureEditing();
-        var (start, length) = Selection();
-        var label = length > 0 ? text.Substring(start, length) : "";
-        var url = new TextBox { PlaceholderText = "https://", Text = "https://" }.Id("notes-link-url");
-        var dialog = new ContentDialog
-        {
-            Title = "Add link",
-            Content = url,
-            PrimaryButtonText = "Add",
-            CloseButtonText = "Cancel",
-            XamlRoot = box.XamlRoot,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        var target = url.Text.Trim();
-        if (target.Length == 0) return;
+        (linkStart, linkLength) = Selection();
+        linkUrl!.Text = "https://";
+        linkBar.Visibility = Visibility.Visible;
+        linkUrl.Focus(FocusState.Programmatic);
+        linkUrl.SelectAll();
+    }
+
+    private void HideLinkBar() => linkBar.Visibility = Visibility.Collapsed;
+
+    private void ApplyLink()
+    {
+        var target = linkUrl?.Text.Trim() ?? "";
+        HideLinkBar();
+        if (target.Length == 0 || target == "https://") return;
+        var label = linkLength > 0 ? text.Substring(linkStart, linkLength) : "";
         var markup = MarkdownStyler.LinkMarkup(label, target);
-        Replace(text[..start] + markup + text[(start + length)..], start + markup.Length, 0);
+        Replace(text[..linkStart] + markup + text[(linkStart + linkLength)..], linkStart + markup.Length, 0);
         box.Focus(FocusState.Programmatic);
     }
 
     private async Task InsertImage()
     {
         EnsureEditing();
+        if (notesTaskId() is not { } taskId)
+        {
+            shell.ShowError("Create the work item before adding an image.");
+            return;
+        }
         var picker = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
-        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" }) picker.FileTypeFilter.Add(ext);
+        foreach (var ext in NoteImages.SupportedExtensions) picker.FileTypeFilter.Add(ext);
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
-        var folder = Path.Combine(Path.GetDirectoryName(shell.Model.StorePath) ?? Path.GetTempPath(), "NoteImages");
-        Directory.CreateDirectory(folder);
-        var name = $"{Guid.NewGuid():N}{Path.GetExtension(file.Name)}";
-        var dest = Path.Combine(folder, name);
-        await file.CopyAsync(await Windows.Storage.StorageFolder.GetFolderFromPathAsync(folder), name, Windows.Storage.NameCollisionOption.ReplaceExisting);
-        var source = dest.Replace('\\', '/');
-        var markup = MarkdownStyler.ImageMarkup(Path.GetFileNameWithoutExtension(file.Name), source);
-        var (start, length) = Selection();
-        var prefix = start > 0 && text[start - 1] != '\n' ? "\n" : "";
-        var suffix = start + length < text.Length && text[start + length] != '\n' ? "\n" : "";
-        var inserted = prefix + markup + suffix;
-        Replace(text[..start] + inserted + text[(start + length)..], start + inserted.Length, 0);
-        box.Focus(FocusState.Programmatic);
+        var local = await PickerPath.LocalAsync(file);
+        if (local is null)
+        {
+            shell.ShowError("Could not read the selected image.");
+            return;
+        }
+        try
+        {
+            var added = shell.Model.AddAttachment(taskId, local.Value.Path, file.Name);
+            if (added is null) return;
+            var markup = NoteImages.MarkdownSnippet(added.Filename, added.StorageKey);
+            var (start, length) = Selection();
+            var prefix = start > 0 && text[start - 1] != '\n' ? "\n" : "";
+            var suffix = start + length < text.Length && text[start + length] != '\n' ? "\n" : "";
+            var inserted = prefix + markup + suffix;
+            Replace(text[..start] + inserted + text[(start + length)..], start + inserted.Length, 0);
+            box.Focus(FocusState.Programmatic);
+        }
+        finally
+        {
+            PickerPath.DeleteTemporary(local.Value.Path, local.Value.Temporary);
+        }
     }
 
     private int IndentOf(MdLine line) =>
@@ -831,16 +914,15 @@ public sealed class MarkdownEditor
         return row;
     }
 
-    private static FrameworkElement ImageView(string source, string alt)
+    private FrameworkElement ImageView(string source, string alt)
     {
         var caption = string.IsNullOrWhiteSpace(alt) ? "Image" : alt;
-        if (ImageUri(source) is not { } uri)
+        if (AttachmentImagePath(source) is not { } path)
         {
             return Ui.Text(caption, 13, null, Ui.TextSecondary, wrap: true);
         }
         var image = new Image
         {
-            Source = new BitmapImage(uri),
             MaxHeight = 180,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -853,12 +935,49 @@ public sealed class MarkdownEditor
             BorderBrush = Ui.CardStroke,
             BorderThickness = new Thickness(1),
         }.Tip(caption);
-        image.ImageFailed += (_, _) =>
-        {
-            frame.Child = Ui.Text(caption, 13, null, Ui.TextSecondary, wrap: true);
-            frame.Padding = new Thickness(8);
-        };
+        image.ImageFailed += (_, _) => ShowImageCaption(frame, caption);
+        _ = LoadLocalImage(image, frame, path, caption);
         return frame;
+    }
+
+    private static void ShowImageCaption(Border frame, string caption)
+    {
+        frame.Child = Ui.Text(caption, 13, null, Ui.TextSecondary, wrap: true);
+        frame.Padding = new Thickness(8);
+    }
+
+    private static async Task LoadLocalImage(Image image, Border frame, string fullPath, string caption)
+    {
+        var bitmap = await LoadImageFromFileAsync(fullPath);
+        if (bitmap is null) ShowImageCaption(frame, caption);
+        else image.Source = bitmap;
+    }
+
+    private static async Task<BitmapImage?> LoadImageFromFileAsync(string fullPath)
+    {
+        try
+        {
+            if (!NoteImages.IsSafeExistingFile(fullPath)) return null;
+            var info = new FileInfo(fullPath);
+            if (info.Length <= 0 || info.Length > MaxPreviewImageBytes) return null;
+            var bytes = await File.ReadAllBytesAsync(fullPath);
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            return bitmap;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private (int Start, int Index)? pressedCheck;
@@ -905,13 +1024,9 @@ public sealed class MarkdownEditor
         FocusLost?.Invoke();
     }
 
-    private static Uri? ImageUri(string source)
+    private string? AttachmentImagePath(string source)
     {
-        if (Uri.TryCreate(source, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https" or "file")
-        {
-            return absolute;
-        }
-        var path = source.Replace('/', Path.DirectorySeparatorChar);
-        return File.Exists(path) ? new Uri(Path.GetFullPath(path)) : null;
+        var found = NoteImages.ExtractLocalImages(shell.Model.StorePath, $"![]({source})");
+        return found.Count == 1 ? found[0].FullPath : null;
     }
 }

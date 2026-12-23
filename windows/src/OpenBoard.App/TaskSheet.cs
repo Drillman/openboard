@@ -42,7 +42,7 @@ public static class TaskSheet
             TextWrapping = TextWrapping.Wrap,
             MaxHeight = 110,
         }.Id("sheet-title");
-        var notes = new MarkdownEditor(shell) { Placeholder = "Add a description…", MinEditorHeight = 180 };
+        var notes = new MarkdownEditor(shell, () => draft.EditingTaskId) { Placeholder = "Add a description…", MinEditorHeight = 180 };
         notes.Text = draft.Notes;
         notes.Element.Id("sheet-notes");
         var notesScroll = new ScrollViewer
@@ -224,6 +224,8 @@ public static class TaskSheet
             IsClean = Clean,
             NotesEditing = () => notes.IsEditing,
             EndNotes = notes.EndEditing,
+            NotesLinkOpen = () => notes.IsLinkBarOpen,
+            CancelNotesLink = notes.CancelLink,
             Capture = Capture,
             Save = Finish,
         };
@@ -236,6 +238,8 @@ public static class TaskSheet
         public required Func<bool> IsClean { get; init; }
         public required Func<bool> NotesEditing { get; init; }
         public required Action EndNotes { get; init; }
+        public required Func<bool> NotesLinkOpen { get; init; }
+        public required Action CancelNotesLink { get; init; }
         public required Action Capture { get; init; }
         public required Func<bool> Save { get; init; }
     }

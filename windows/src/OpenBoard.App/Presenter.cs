@@ -166,11 +166,20 @@ public sealed class Presenter
         {
             if (e.Key != VirtualKey.Escape) return;
             if (dialog.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > basePopupCount) return;
-            if (dialog.Tag is TaskSheet.SheetSession session && session.NotesEditing())
+            if (dialog.Tag is TaskSheet.SheetSession session)
             {
-                e.Handled = true;
-                session.EndNotes();
-                return;
+                if (session.NotesLinkOpen())
+                {
+                    e.Handled = true;
+                    session.CancelNotesLink();
+                    return;
+                }
+                if (session.NotesEditing())
+                {
+                    e.Handled = true;
+                    session.EndNotes();
+                    return;
+                }
             }
             if (dialog.Tag is TaskSheet.SheetSession dirty && !dirty.IsClean())
             {

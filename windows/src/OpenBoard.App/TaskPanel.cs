@@ -81,6 +81,12 @@ public sealed class TaskPanel
         root.KeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape) return;
+            if (notes.IsLinkBarOpen)
+            {
+                notes.CancelLink();
+                e.Handled = true;
+                return;
+            }
             if (notes.IsEditing)
             {
                 notes.EndEditing();
@@ -659,14 +665,27 @@ public sealed class TaskPanel
             WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
             foreach (var ext in NoteImages.SupportedExtensions) picker.FileTypeFilter.Add(ext);
             var file = await picker.PickSingleFileAsync();
-            if (file is null || string.IsNullOrEmpty(file.Path) || Model.SelectedTask?.Id != taskId) return;
-            var added = Model.AddAttachment(taskId, file.Path, file.Name);
-            if (added is null || this.taskId != taskId) return;
-            var snippet = NoteImages.MarkdownSnippet(added.Filename, added.StorageKey);
-            var current = notes.Text;
-            notes.Text = string.IsNullOrWhiteSpace(current) ? snippet : $"{current.TrimEnd()}\n\n{snippet}";
-            SaveText();
-            RenderNoteImages(notes.Text);
+            if (file is null || Model.SelectedTask?.Id != taskId) return;
+            var local = await PickerPath.LocalAsync(file);
+            if (local is null)
+            {
+                Model.ErrorMessage = "Could not read the selected image.";
+                return;
+            }
+            try
+            {
+                var added = Model.AddAttachment(taskId, local.Value.Path, file.Name);
+                if (added is null || this.taskId != taskId) return;
+                var snippet = NoteImages.MarkdownSnippet(added.Filename, added.StorageKey);
+                var current = notes.Text;
+                notes.Text = string.IsNullOrWhiteSpace(current) ? snippet : $"{current.TrimEnd()}\n\n{snippet}";
+                SaveText();
+                RenderNoteImages(notes.Text);
+            }
+            finally
+            {
+                PickerPath.DeleteTemporary(local.Value.Path, local.Value.Temporary);
+            }
         }
         catch (Exception ex)
         {
@@ -685,9 +704,26 @@ public sealed class TaskPanel
             WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
             var files = await picker.PickMultipleFilesAsync();
             if (files is null || files.Count == 0) return;
-            var paths = files.Where(file => !string.IsNullOrEmpty(file.Path))
-                .Select(file => (file.Path, (string?)file.Name));
-            Model.AddAttachments(taskId, paths);
+            var copies = new List<(string Path, string? Filename, bool Temporary)>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    var local = await PickerPath.LocalAsync(file);
+                    if (local is null) continue;
+                    copies.Add((local.Value.Path, file.Name, local.Value.Temporary));
+                }
+                if (copies.Count == 0)
+                {
+                    Model.ErrorMessage = "Could not read the selected files.";
+                    return;
+                }
+                Model.AddAttachments(taskId, copies.Select(item => (item.Path, item.Filename)));
+            }
+            finally
+            {
+                foreach (var copy in copies) PickerPath.DeleteTemporary(copy.Path, copy.Temporary);
+            }
         }
         catch (Exception ex)
         {
@@ -718,13 +754,32 @@ public sealed class TaskPanel
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();
-            var files = items.OfType<StorageFile>().Where(file => !string.IsNullOrEmpty(file.Path)).ToList();
+            var files = items.OfType<StorageFile>().ToList();
             if (files.Count == 0)
             {
                 if (items.Count > 0) Model.ErrorMessage = "Only regular files can be attached.";
                 return;
             }
-            Model.AddAttachments(taskId, files.Select(file => (file.Path, (string?)file.Name)));
+            var copies = new List<(string Path, string? Filename, bool Temporary)>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    var local = await PickerPath.LocalAsync(file);
+                    if (local is null) continue;
+                    copies.Add((local.Value.Path, file.Name, local.Value.Temporary));
+                }
+                if (copies.Count == 0)
+                {
+                    Model.ErrorMessage = "Only regular files can be attached.";
+                    return;
+                }
+                Model.AddAttachments(taskId, copies.Select(item => (item.Path, item.Filename)));
+            }
+            finally
+            {
+                foreach (var copy in copies) PickerPath.DeleteTemporary(copy.Path, copy.Temporary);
+            }
         }
         catch (Exception ex)
         {
@@ -843,48 +898,11 @@ public sealed class TaskPanel
 
     private void RenderNoteImages(string markdown)
     {
-        var images = NoteImages.ExtractLocalImages(Model.StorePath, markdown);
-        var key = $"{Ui.IsDark}|" + string.Join('|', images.Select(item =>
-        {
-            long length = 0;
-            long ticks = 0;
-            try
-            {
-                var info = new FileInfo(item.FullPath);
-                length = info.Length;
-                ticks = info.LastWriteTimeUtc.Ticks;
-            }
-            catch (IOException) { }
-            return $"{item.Alt}\0{item.FullPath}\0{length}\0{ticks}";
-        }));
-        if (key == lastNoteImagesKey) return;
-        lastNoteImagesKey = key;
-        var generation = ++noteImagesGeneration;
+        // MarkdownEditor preview already draws local attachment images in place.
+        if (lastNoteImagesKey == markdown && noteImages.Visibility == Visibility.Collapsed) return;
+        lastNoteImagesKey = markdown;
         noteImages.Children.Clear();
         noteImages.Visibility = Visibility.Collapsed;
-        foreach (var (alt, fullPath) in images)
-        {
-            var img = new Image
-            {
-                MaxHeight = 180,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Left,
-            };
-            var frame = new Border
-            {
-                Child = img,
-                CornerRadius = new CornerRadius(6),
-                BorderBrush = Ui.CardStroke,
-                BorderThickness = new Thickness(1),
-                Background = Ui.CardBackgroundSecondary,
-                Padding = new Thickness(4),
-                Visibility = Visibility.Collapsed,
-            }.Tip(string.IsNullOrEmpty(alt) ? Path.GetFileName(fullPath) : alt);
-            var target = fullPath;
-            frame.Tapped += (_, _) => OpenAttachmentAsync(target);
-            noteImages.Children.Add(frame);
-            _ = LoadInlineImageAsync(img, frame, target, generation);
-        }
     }
 
     private async Task LoadThumbnailAsync(Border thumbBox, string fullPath, int generation)
