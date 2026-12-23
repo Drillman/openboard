@@ -1,9 +1,15 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using OpenBoard.Core;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace OpenBoard.App;
@@ -11,6 +17,7 @@ namespace OpenBoard.App;
 public sealed class TaskPanel
 {
     private static readonly TimeSpan TypingPause = TimeSpan.FromSeconds(2);
+    private const long MaxPreviewImageBytes = 20 * 1024 * 1024;
 
     private readonly MainWindow shell;
     private readonly StackPanel commit = new() { Spacing = 6 };
@@ -24,6 +31,8 @@ public sealed class TaskPanel
     private readonly FontIcon breadcrumbChevron = Ui.Icon("", 9, Ui.TextTertiary);
     private readonly TextBlock identifier = Ui.Text("", 12, FontWeights.SemiBold, null).Id("panel-id");
     private readonly TextBlock notesHeading = Ui.BodyStrong("Notes");
+    private readonly TextBlock attachmentsHeading = Ui.BodyStrong("Attachments");
+    private readonly TextBlock attachmentsCount = Ui.Caption("");
     private readonly List<FontIcon> propertyIcons = new();
     private readonly List<TextBlock> propertyLabels = new();
     private readonly TextBox title = new() { TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, PlaceholderText = "Title", AcceptsReturn = false };
@@ -38,6 +47,14 @@ public sealed class TaskPanel
     private readonly StackPanel agent = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private FrameworkElement? agentRow;
     private readonly Button saveNotes;
+    private readonly Button attachImage;
+    private readonly StackPanel noteImages = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private string? lastNoteImagesKey;
+    private int noteImagesGeneration;
+    private readonly StackPanel attachments = new() { Spacing = 6 };
+    private readonly Border attachmentsCard;
+    private string? lastAttachmentsKey;
+    private int attachmentsGeneration;
     private readonly MarkdownEditor notes;
     private readonly StackPanel links = new() { Spacing = 6 };
     private readonly StackPanel dates = new() { Spacing = 4 };
@@ -62,6 +79,24 @@ public sealed class TaskPanel
         Model.Reloaded += () => dataRevision++;
         notes = new MarkdownEditor(shell) { Placeholder = "Add notes…" };
         root.Id("task-panel", "Work item panel");
+        root.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape) return;
+            if (notes.IsLinkBarOpen)
+            {
+                notes.CancelLink();
+                e.Handled = true;
+                return;
+            }
+            if (notes.IsEditing)
+            {
+                notes.EndEditing();
+                e.Handled = true;
+                return;
+            }
+            Model.SelectedTaskId = null;
+            e.Handled = true;
+        };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -89,6 +124,7 @@ public sealed class TaskPanel
 
         saveTitle = SaveButton(SaveText).Id("panel-save-title");
         saveNotes = SaveButton(SaveText).Id("panel-save-notes");
+        attachImage = Ui.IconButton("\uEB9F", "Attach local image (Ctrl+Shift+G)", AttachImageAsync, 12).Id("panel-attach-image");
         title.Id("panel-title");
         title.TextChanged += (_, _) => TextEdited();
         title.KeyDown += (_, e) =>
@@ -162,8 +198,18 @@ public sealed class TaskPanel
             Property("Module", "", module),
             agentRow = Property("Agent", "\uE945", agent));
         var notesGroup = Ui.Column(6,
-            Ui.Columns("*,auto", notesHeading, saveNotes),
-            notes.Element);
+            Ui.Columns("*,auto,auto", notesHeading, attachImage, saveNotes),
+            notes.Element,
+            noteImages);
+        var addAttachment = Ui.IconButton("\uE710", "Attach File… (Ctrl+Shift+A)", AttachFilesAsync, 11).Id("panel-add-attachment");
+        var attachmentsGroup = Ui.Column(6,
+            Ui.Columns("*,auto", Ui.Row(6, attachmentsHeading, attachmentsCount), addAttachment),
+            attachments);
+        attachmentsCard = Group(attachmentsGroup).Id("panel-attachments", "Attachments");
+        attachmentsCard.AllowDrop = true;
+        attachmentsCard.DragOver += OnAttachmentsDragOver;
+        attachmentsCard.DragLeave += (_, _) => attachmentsCard.BorderBrush = Ui.CardStroke;
+        attachmentsCard.Drop += OnAttachmentsDrop;
         var addLink = Ui.IconButton("", "Add Link… (Ctrl+L)", () =>
         {
             if (Model.SelectedTask is { } task) Model.TaskAddingLink = task;
@@ -171,7 +217,7 @@ public sealed class TaskPanel
         var linksGroup = Ui.Column(6,
             Ui.Columns("*,auto", Ui.BodyStrong("Links"), addLink),
             links);
-        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), Group(linksGroup), Group(commit), Group(dates));
+        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, Group(linksGroup), Group(commit), Group(dates));
         details.Padding = new Thickness(0, 10, 0, 16);
         detailsScroll.Content = details;
         Grid.SetRow(detailsScroll, 1);
@@ -221,6 +267,8 @@ public sealed class TaskPanel
         PopulateStaticChoices();
         breadcrumbChevron.Foreground = Ui.TextTertiary;
         notesHeading.Foreground = Ui.TextPrimary;
+        attachmentsHeading.Foreground = Ui.TextPrimary;
+        attachmentsCount.Foreground = Ui.TextSecondary;
         foreach (var icon in propertyIcons) icon.Foreground = Ui.TextSecondary;
         foreach (var label in propertyLabels) label.Foreground = Ui.TextSecondary;
     }
@@ -263,6 +311,10 @@ public sealed class TaskPanel
             root.Visibility = Visibility.Collapsed;
             taskId = null;
             lastRenderKey = null;
+            lastNoteImagesKey = null;
+            lastAttachmentsKey = null;
+            noteImagesGeneration++;
+            attachmentsGeneration++;
             cachedHistoryKey = null;
             cachedHistory = null;
             return;
@@ -298,6 +350,7 @@ public sealed class TaskPanel
                 loadedNotes = task.Notes;
                 notes.Text = task.Notes;
             }
+            RenderNoteImages(notes.Text);
             if (themeChanged) notes.RefreshTheme();
             if (isNew) detailsScroll.ChangeView(null, 0, null, true);
 
@@ -331,6 +384,7 @@ public sealed class TaskPanel
             GitDialogs.RenderCommit(shell, commit, task);
             RenderLabels(task);
             RenderAgent(task);
+            RenderAttachments(task);
             RenderLinks(task);
             var history = HistoryFor(task);
             RenderDates(task, history);
@@ -457,11 +511,38 @@ public sealed class TaskPanel
         }
         var column = Ui.Column(8);
         column.Padding = new Thickness(0, 10, 0, 16);
-        foreach (var change in changes.OrderByDescending(change => change.At))
+        var revertible = TaskChange.Revertible(changes);
+        foreach (var change in changes.OrderByDescending(change => change.At).ThenByDescending(change => change.Seq))
         {
             var heading = change.Field == "created" ? "Created" : char.ToUpperInvariant(change.Field[0]) + change.Field[1..];
             var actor = string.IsNullOrWhiteSpace(change.Actor) ? "" : $"{change.Actor} · ";
-            var body = Ui.Column(4, Ui.Columns("*,auto", Ui.Text(heading, 13, FontWeights.SemiBold), Ui.Caption($"{actor}{Day.Relative(change.At)}").Tip(Day.Timestamp(change.At))));
+            var headerRight = Ui.Row(4);
+            headerRight.VerticalAlignment = VerticalAlignment.Center;
+            Button? revert = null;
+            if (revertible.Contains(change.Seq))
+            {
+                var entry = change;
+                var tip = entry.Field == "deleted" ? "Bring this work item back" : "Revert the change";
+                var alwaysVisible = entry.Field == "deleted";
+                revert = Ui.IconButton("\uE7A7", tip, () => Model.RestoreChange(entry), 11)
+                    .Id($"history-revert-{entry.Seq}", tip);
+                revert.Width = 22;
+                revert.Height = 18;
+                revert.MinWidth = 0;
+                revert.MinHeight = 0;
+                revert.Padding = new Thickness(0);
+                revert.CornerRadius = new CornerRadius(9);
+                revert.Opacity = alwaysVisible ? 1 : 0;
+                revert.IsHitTestVisible = alwaysVisible;
+                headerRight.Children.Add(revert);
+            }
+            headerRight.Children.Add(Ui.Caption($"{actor}{Day.Relative(change.At)}")
+                .Tip(Day.Timestamp(change.At))
+                .Align(vertical: VerticalAlignment.Center));
+
+            var body = Ui.Column(4, Ui.Columns("*,auto",
+                Ui.Text(heading, 13, FontWeights.SemiBold).Align(vertical: VerticalAlignment.Center),
+                headerRight));
             if (change.Field == "created")
             {
                 body.Children.Add(Ui.Caption($"In {change.NewValue}"));
@@ -471,7 +552,22 @@ public sealed class TaskPanel
                 body.Children.Add(Value(change.OldValue, change.Field, isOld: true));
                 body.Children.Add(Ui.Row(6, Ui.Icon("", 11, Ui.TextTertiary), Value(change.NewValue, change.Field, isOld: false)));
             }
-            column.Children.Add(Group(Ui.Columns("auto,*", Ui.Icon(Names.HistoryGlyph(change.Field), 14, Ui.TextSecondary).Margin(0, 2, 10, 0).Align(vertical: VerticalAlignment.Top), body)));
+            var card = Group(Ui.Columns("auto,*", Ui.Icon(Names.HistoryGlyph(change.Field), 14, Ui.TextSecondary).Margin(0, 2, 10, 0).Align(vertical: VerticalAlignment.Top), body));
+            if (revert is not null && change.Field != "deleted")
+            {
+                var hovering = false;
+                void SyncRevert()
+                {
+                    var show = hovering || revert.FocusState != FocusState.Unfocused;
+                    revert.Opacity = show ? 1 : 0;
+                    revert.IsHitTestVisible = show;
+                }
+                card.PointerEntered += (_, _) => { hovering = true; SyncRevert(); };
+                card.PointerExited += (_, _) => { hovering = false; SyncRevert(); };
+                revert.GotFocus += (_, _) => SyncRevert();
+                revert.LostFocus += (_, _) => SyncRevert();
+            }
+            column.Children.Add(card);
         }
         historyScroll.Content = column;
     }
@@ -558,5 +654,346 @@ public sealed class TaskPanel
             if (notesDirty && current.Notes == edited.Notes) loadedNotes = current.Notes;
         }
         UpdateSaveButtons();
+        RenderNoteImages(notes.Text);
+    }
+
+    internal async void AttachImageAsync()
+    {
+        if (Model.SelectedTask is not { } task) return;
+        var taskId = task.Id;
+        try
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
+            foreach (var ext in NoteImages.SupportedExtensions) picker.FileTypeFilter.Add(ext);
+            var file = await picker.PickSingleFileAsync();
+            if (file is null || Model.SelectedTask?.Id != taskId) return;
+            var local = await PickerPath.LocalAsync(file);
+            if (local is null)
+            {
+                Model.ErrorMessage = "Could not read the selected image.";
+                return;
+            }
+            try
+            {
+                var added = Model.AddAttachment(taskId, local.Value.Path, file.Name);
+                if (added is null || this.taskId != taskId) return;
+                var snippet = NoteImages.MarkdownSnippet(added.Filename, added.StorageKey);
+                var current = notes.Text;
+                notes.Text = string.IsNullOrWhiteSpace(current) ? snippet : $"{current.TrimEnd()}\n\n{snippet}";
+                SaveText();
+                RenderNoteImages(notes.Text);
+            }
+            finally
+            {
+                PickerPath.DeleteTemporary(local.Value.Path, local.Value.Temporary);
+            }
+        }
+        catch (Exception ex)
+        {
+            Model.ErrorMessage = $"Could not attach image: {ex.Message}";
+        }
+    }
+
+    internal async void AttachFilesAsync()
+    {
+        if (Model.SelectedTask is not { } task) return;
+        var taskId = task.Id;
+        try
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add("*");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
+            var files = await picker.PickMultipleFilesAsync();
+            if (files is null || files.Count == 0) return;
+            var copies = new List<(string Path, string? Filename, bool Temporary)>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    var local = await PickerPath.LocalAsync(file);
+                    if (local is null) continue;
+                    copies.Add((local.Value.Path, file.Name, local.Value.Temporary));
+                }
+                if (copies.Count == 0)
+                {
+                    Model.ErrorMessage = "Could not read the selected files.";
+                    return;
+                }
+                Model.AddAttachments(taskId, copies.Select(item => (item.Path, item.Filename)));
+            }
+            finally
+            {
+                foreach (var copy in copies) PickerPath.DeleteTemporary(copy.Path, copy.Temporary);
+            }
+        }
+        catch (Exception ex)
+        {
+            Model.ErrorMessage = $"Could not attach files: {ex.Message}";
+        }
+    }
+
+    private void OnAttachmentsDragOver(object sender, DragEventArgs e)
+    {
+        if (Model.SelectedTask is not null && e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            if (e.DragUIOverride is not null) e.DragUIOverride.Caption = "Attach";
+            attachmentsCard.BorderBrush = Ui.Accent;
+        }
+        else
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+        }
+    }
+
+    private async void OnAttachmentsDrop(object sender, DragEventArgs e)
+    {
+        attachmentsCard.BorderBrush = Ui.CardStroke;
+        if (Model.SelectedTask is not { } task) return;
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var taskId = task.Id;
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            var files = items.OfType<StorageFile>().ToList();
+            if (files.Count == 0)
+            {
+                if (items.Count > 0) Model.ErrorMessage = "Only regular files can be attached.";
+                return;
+            }
+            var copies = new List<(string Path, string? Filename, bool Temporary)>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    var local = await PickerPath.LocalAsync(file);
+                    if (local is null) continue;
+                    copies.Add((local.Value.Path, file.Name, local.Value.Temporary));
+                }
+                if (copies.Count == 0)
+                {
+                    Model.ErrorMessage = "Only regular files can be attached.";
+                    return;
+                }
+                Model.AddAttachments(taskId, copies.Select(item => (item.Path, item.Filename)));
+            }
+            finally
+            {
+                foreach (var copy in copies) PickerPath.DeleteTemporary(copy.Path, copy.Temporary);
+            }
+        }
+        catch (Exception ex)
+        {
+            Model.ErrorMessage = $"Could not attach dropped files: {ex.Message}";
+        }
+    }
+
+    private void RenderAttachments(TaskItem task)
+    {
+        var items = Model.AttachmentsFor(task.Id);
+        var resolved = items.Select(item =>
+        {
+            var path = Model.AttachmentPath(item.Id);
+            var safe = NoteImages.IsSafeExistingFile(path);
+            return (Attachment: item, Path: path, Exists: safe);
+        }).ToList();
+        var key = $"{task.Id}|{Ui.IsDark}|" + string.Join('|', resolved.Select(entry =>
+        {
+            long ticks = 0;
+            if (entry.Exists && entry.Path is not null)
+            {
+                try { ticks = new FileInfo(entry.Path).LastWriteTimeUtc.Ticks; }
+                catch (IOException) { }
+            }
+            return $"{entry.Attachment.Id}\0{entry.Attachment.Filename}\0{entry.Attachment.SizeBytes}\0{entry.Path}\0{entry.Exists}\0{ticks}";
+        }));
+        if (key == lastAttachmentsKey) return;
+        lastAttachmentsKey = key;
+        var generation = ++attachmentsGeneration;
+
+        attachmentsCount.Text = items.Count > 0 ? items.Count.ToString(CultureInfo.InvariantCulture) : "";
+        attachmentsCount.Foreground = Ui.TextSecondary;
+        attachmentsCount.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        attachments.Children.Clear();
+
+        if (resolved.Count == 0)
+        {
+            var empty = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderBrush = Ui.CardStroke,
+                BorderThickness = new Thickness(1),
+                Background = Ui.CardBackgroundSecondary,
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = Ui.Row(6,
+                    Ui.Icon("\uE723", 12, Ui.TextTertiary),
+                    Ui.Text("Drop files here or click + to attach", 12, null, Ui.TextTertiary)),
+            }.Id("panel-attachments-empty", "Drop files here or click + to attach");
+            attachments.Children.Add(empty);
+            return;
+        }
+
+        foreach (var (item, path, exists) in resolved)
+        {
+            var missing = !exists || path is null;
+            var isImage = NoteImages.IsPreviewableImage(item.Filename, item.StorageKey);
+            var thumbBox = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(5),
+                Background = Ui.CardBackgroundSecondary,
+                BorderBrush = Ui.Divider,
+                BorderThickness = new Thickness(1),
+                Child = Ui.Icon(missing ? "\uE7BA" : isImage ? "\uEB9F" : "\uE8A5", 14, missing ? Ui.Critical : Ui.TextSecondary).Center(),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+
+            var sizeText = NoteImages.FormatFileSize(item.SizeBytes);
+            var nameText = Ui.Text(item.Filename, 12.5, FontWeights.Medium, missing ? Ui.Critical : Ui.TextPrimary)
+                .Tip(missing ? $"{item.Filename} — Missing file" : item.Filename);
+            var subText = Ui.Text(missing ? $"Missing file · {sizeText}" : sizeText, 11.5, null, missing ? Ui.Critical : Ui.TextSecondary);
+            var meta = Ui.Column(1, nameText, subText).Margin(8, 0, 6, 0).Align(vertical: VerticalAlignment.Center);
+
+            var targetPath = path;
+            var attachmentId = item.Id;
+            var openBtn = CompactIconButton("\uE8A7", missing ? "File is missing" : "Open", () =>
+            {
+                if (targetPath is not null) OpenAttachmentAsync(targetPath);
+            }, 11);
+            openBtn.IsEnabled = !missing;
+
+            var revealBtn = CompactIconButton("\uE8B7", missing ? "File is missing" : "Reveal in Explorer", () =>
+            {
+                if (targetPath is not null) RevealInExplorer(targetPath);
+            }, 11);
+            revealBtn.IsEnabled = !missing;
+
+            var removeBtn = CompactIconButton("\uE711", "Remove attachment", () => Model.RemoveAttachment(attachmentId), 10);
+
+            var actions = Ui.Row(0, openBtn, revealBtn, removeBtn).Align(vertical: VerticalAlignment.Center);
+            var row = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderBrush = Ui.CardStroke,
+                BorderThickness = new Thickness(1),
+                Background = Ui.CardBackgroundSecondary,
+                Padding = new Thickness(6, 5, 4, 5),
+                Child = Ui.Columns("auto,*,auto", thumbBox, meta, actions),
+            }.Id($"panel-attachment-{item.Id}", missing ? $"{item.Filename}, missing file" : item.Filename);
+            attachments.Children.Add(row);
+
+            if (!missing && isImage && targetPath is not null)
+            {
+                _ = LoadThumbnailAsync(thumbBox, targetPath, generation);
+            }
+        }
+    }
+
+    private static Button CompactIconButton(string glyph, string tip, Action click, double size)
+    {
+        var button = Ui.IconButton(glyph, tip, click, size);
+        button.Padding = new Thickness(6, 4, 6, 4);
+        return button;
+    }
+
+    private void RenderNoteImages(string markdown)
+    {
+        // MarkdownEditor preview already draws local attachment images in place.
+        if (lastNoteImagesKey == markdown && noteImages.Visibility == Visibility.Collapsed) return;
+        lastNoteImagesKey = markdown;
+        noteImages.Children.Clear();
+        noteImages.Visibility = Visibility.Collapsed;
+    }
+
+    private async Task LoadThumbnailAsync(Border thumbBox, string fullPath, int generation)
+    {
+        var bitmap = await LoadImageFromFileAsync(fullPath, decodePixelHeight: 64);
+        if (bitmap is null || generation != attachmentsGeneration) return;
+        thumbBox.Child = new Image
+        {
+            Source = bitmap,
+            Width = 32,
+            Height = 32,
+            Stretch = Stretch.UniformToFill,
+        };
+    }
+
+    private async Task LoadInlineImageAsync(Image image, Border frame, string fullPath, int generation)
+    {
+        var bitmap = await LoadImageFromFileAsync(fullPath);
+        if (bitmap is null || generation != noteImagesGeneration) return;
+        image.Source = bitmap;
+        frame.Visibility = Visibility.Visible;
+        noteImages.Visibility = Visibility.Visible;
+    }
+
+    private static async Task<BitmapImage?> LoadImageFromFileAsync(string fullPath, int? decodePixelHeight = null)
+    {
+        try
+        {
+            if (!NoteImages.IsSafeExistingFile(fullPath)) return null;
+            var info = new FileInfo(fullPath);
+            if (info.Length <= 0 || info.Length > MaxPreviewImageBytes) return null;
+            var bytes = await File.ReadAllBytesAsync(fullPath);
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var bitmap = new BitmapImage();
+            if (decodePixelHeight is { } height) bitmap.DecodePixelHeight = height;
+            await bitmap.SetSourceAsync(stream);
+            return bitmap;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async void OpenAttachmentAsync(string fullPath)
+    {
+        try
+        {
+            if (!NoteImages.IsSafeExistingFile(fullPath))
+            {
+                Model.ErrorMessage = "This attachment file is missing.";
+                return;
+            }
+            var file = await StorageFile.GetFileFromPathAsync(fullPath);
+            var launched = await Launcher.LaunchFileAsync(file);
+            if (!launched) Model.ErrorMessage = "Could not open this attachment.";
+        }
+        catch (Exception ex)
+        {
+            Model.ErrorMessage = $"Could not open attachment: {ex.Message}";
+        }
+    }
+
+    private void RevealInExplorer(string fullPath)
+    {
+        try
+        {
+            if (!NoteImages.IsSafeExistingFile(fullPath))
+            {
+                Model.ErrorMessage = "This attachment file is missing.";
+                return;
+            }
+            Process.Start(new ProcessStartInfo("explorer.exe")
+            {
+                Arguments = $"/select,\"{fullPath}\"",
+                UseShellExecute = false,
+            });
+        }
+        catch (Exception ex)
+        {
+            Model.ErrorMessage = $"Could not reveal attachment: {ex.Message}";
+        }
     }
 }

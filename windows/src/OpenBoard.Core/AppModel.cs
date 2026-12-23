@@ -321,6 +321,14 @@ public sealed class AppModel : INotifyPropertyChanged
         catch (CoreException) { return new List<TaskChange>(); }
     }
 
+    /// Sets back what a History entry set, as a new edit every device takes.
+    public void RestoreChange(TaskChange change)
+    {
+        if (!change.CanRestore) return;
+        Attempt(() => Store.RestoreChange($"t{change.Seq}"));
+        Reload();
+    }
+
     public bool IsBlocked(string taskId) => blockedTaskIds.Contains(taskId);
 
     public List<ItemLink> LinksFor(string taskId)
@@ -353,6 +361,54 @@ public sealed class AppModel : INotifyPropertyChanged
     {
         if (!Attempt(() => Store.DeleteItemLink(linkId))) return;
         ReloadTasks();
+    }
+
+    public List<Attachment> AttachmentsFor(string taskId)
+    {
+        try { return Store.Attachments(taskId); }
+        catch (CoreException) { return new List<Attachment>(); }
+    }
+
+    public Attachment? AddAttachment(string taskId, string sourcePath, string? filename = null)
+    {
+        var added = Attempt(() => Store.AddAttachment(taskId, sourcePath, filename));
+        if (added is not null) Reloaded?.Invoke();
+        return added;
+    }
+
+    public int AddAttachments(string taskId, IEnumerable<(string SourcePath, string? Filename)> files)
+    {
+        var added = 0;
+        var errors = new List<string>();
+        foreach (var (sourcePath, filename) in files)
+        {
+            try
+            {
+                Store.AddAttachment(taskId, sourcePath, filename);
+                added++;
+            }
+            catch (CoreException error)
+            {
+                var label = string.IsNullOrWhiteSpace(filename) ? Path.GetFileName(sourcePath) : filename;
+                errors.Add($"{label}: {error.UserMessage}");
+            }
+        }
+        if (added > 0) Reloaded?.Invoke();
+        if (errors.Count > 0) ErrorMessage = string.Join("\n", errors);
+        return added;
+    }
+
+    public bool RemoveAttachment(string id)
+    {
+        if (!Attempt(() => Store.RemoveAttachment(id))) return false;
+        Reloaded?.Invoke();
+        return true;
+    }
+
+    public string? AttachmentPath(string id)
+    {
+        try { return Store.AttachmentPath(id); }
+        catch (CoreException) { return null; }
     }
 
 
@@ -1201,7 +1257,13 @@ public sealed class AppModel : INotifyPropertyChanged
             Title = title, Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority, DueDate = draft.DueDate,
             ModuleId = draft.ModuleId,
         }, baseTask);
-        if (!baseTask.LabelIds.ToHashSet().SetEquals(draft.LabelIds)) Attempt(() => Store.SetTaskLabels(id, draft.LabelIds));
+        if (!baseTask.LabelIds.ToHashSet().SetEquals(draft.LabelIds))
+        {
+            // Only the labels this sheet added or removed; one an agent added meanwhile stays.
+            var now = Attempt(() => Store.Tasks(task.ProjectId))?.FirstOrDefault(item => item.Id == id) ?? task;
+            var labels = now.LabelIds.Except(baseTask.LabelIds.Except(draft.LabelIds)).Union(draft.LabelIds.Except(baseTask.LabelIds));
+            Attempt(() => Store.SetTaskLabels(id, labels));
+        }
         if (draft.LaneId != baseTask.LaneId && LanesFor(task.ProjectId).FirstOrDefault(lane => lane.Id == draft.LaneId) is { } target)
         {
             MoveTask(id, target, 0);

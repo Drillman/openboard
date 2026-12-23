@@ -81,6 +81,17 @@ public sealed record ItemLink
     public long CreatedAt { get; set; }
 }
 
+public sealed record Attachment
+{
+    public string Id { get; set; } = "";
+    public string TaskId { get; set; } = "";
+    public string Filename { get; set; } = "";
+    public string StorageKey { get; set; } = "";
+    public string MimeType { get; set; } = "application/octet-stream";
+    public long SizeBytes { get; set; }
+    public long CreatedAt { get; set; }
+}
+
 public sealed record Cycle
 {
     public string Id { get; set; } = "";
@@ -153,12 +164,36 @@ public sealed record TaskItem
 
 public sealed record TaskChange
 {
+    public long Seq { get; set; }
+
+    /// Whether the core can set this entry's value back. The rest (creation, claims, links, a new number) only tell what happened.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanRestore => Seq > 0 && Outcome != "refused" && Field is "title" or "notes" or "type" or "priority" or "status" or "labels" or "due date"
+        or "module" or "cycle" or "commit ID" or "archived" or "restored" or "deleted";
+
     public string TaskId { get; set; } = "";
     public long At { get; set; }
     public string Field { get; set; } = "";
     public string OldValue { get; set; } = "";
     public string NewValue { get; set; } = "";
     public string Actor { get; set; } = "";
+    /// What became of a change from another device: "applied", or "older" and "refused", which weren't written. Empty for one made here.
+    public string Outcome { get; set; } = "";
+
+    /// The entries a revert would do something for: not the newest of its field, whose value is the one there now.
+    public static HashSet<long> Revertible(IEnumerable<TaskChange> history)
+    {
+        var current = new HashSet<string>();
+        var result = new HashSet<long>();
+        foreach (var change in history.OrderByDescending(change => change.Seq))
+        {
+            // Archiving and restoring are the two ends of one thing.
+            var written = change.Outcome is not ("older" or "refused" or "discarded");
+            var isCurrent = written && current.Add(change.Field == "restored" ? "archived" : change.Field);
+            if (change.CanRestore && (!isCurrent || change.Field == "deleted")) result.Add(change.Seq);
+        }
+        return result;
+    }
 }
 
 public sealed record NewProject

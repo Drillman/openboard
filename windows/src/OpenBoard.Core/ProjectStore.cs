@@ -78,12 +78,19 @@ public sealed class ProjectStore : IDisposable
         Call<TaskItem>("set_agent_session", new { id, session = session == AgentSession.None ? "" : session.ToString().ToLowerInvariant(), agent, claim });
     public List<TaskItem> ArchivedTasks(string projectId) => Call<List<TaskItem>>("archived_tasks", new { project_id = projectId });
     public List<TaskChange> TaskHistory(string taskId) => Call<List<TaskChange>>("task_history", new { task_id = taskId });
+    public void RestoreChange(string change) => Run("restore_change", new { change });
 
     public List<ItemLink> ItemLinks(string? taskId = null) => Call<List<ItemLink>>("item_links", new { task_id = taskId });
     public ItemLink CreateItemLink(string sourceItem, LinkKind kind, string? targetItem, string? targetRef) =>
         Call<ItemLink>("create_item_link", new { source_item = sourceItem, kind, target_item = targetItem, target_ref = targetRef });
     public void DeleteItemLink(string id) => Run("delete_item_link", new { id });
     public List<string> BlockedTaskIds(string? projectId = null) => Call<List<string>>("blocked_task_ids", new { project_id = projectId });
+
+    public List<Attachment> Attachments(string taskId) => Call<List<Attachment>>("attachments", new { task_id = taskId });
+    public Attachment AddAttachment(string taskId, string sourcePath, string? filename = null) =>
+        Call<Attachment>("add_attachment", new { task_id = taskId, source_path = sourcePath, filename });
+    public void RemoveAttachment(string id) => Run("remove_attachment", new { id });
+    public string AttachmentPath(string id) => NoteImages.NormalizeDisplayPath(Call<string>("attachment_path", new { id }));
 
 
     public SearchResults Search(string query, int limit) => Call<SearchResults>("search", new { query, limit = Index(limit) });
