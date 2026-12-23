@@ -93,7 +93,9 @@ struct BoardView: View {
                 }
         )
         .onChange(of: isDragging) {
-            guard !isDragging, let task = drag.pointer.task else { return }
+            guard !isDragging else { return }
+            drag.gestureEnded()
+            guard let task = drag.pointer.task else { return }
             Task { drag.abandon(task, model: model) }
         }
         .focusable()

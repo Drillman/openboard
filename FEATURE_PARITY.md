@@ -17,20 +17,19 @@ core (`core/`) sits underneath all three.
 Method: derived from source (all Swift files in `mac/Sources/OpenBoard/`, all C# under
 `windows/src/`, all Rust under `linux/src/`, plus `core/src/store.rs`, `core/src/ffi.rs`,
 `core/src/agent.rs`, `core/src/connector/`), 2026-12-12, then re-audited cell by cell
-against the code the same day. `windows/PARITY.md` was treated as untrusted and checked
-against the code — corrections are in Appendix B. There are no TODO/stub implementations
+against the code the same day. There are no TODO/stub implementations
 in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (122 feature rows; a cell's first
+Counts generated mechanically from the tables below (125 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 99 | 12 | 12 | 123 |
-| Windows | 79 | 25 | 19 | 123 |
-| Linux | 28 | 49 | 46 | 123 |
+| macOS | 100 | 13 | 12 | 125 |
+| Windows | 80 | 27 | 18 | 125 |
+| Linux | 30 | 48 | 47 | 125 |
 
 Headline gaps:
 
@@ -60,8 +59,8 @@ Headline gaps:
 |---|---|---|---|
 | Single main window, custom chrome | ✅ hidden titlebar, traffic lights over sidebar | ✅ tall titlebar with menu bar and search button | ◐ hidden titlebar; only the sidebar top drags the window (own colored window-control dots, hidden with the sidebar) |
 | Sidebar resize by dragging its edge | ✅ 210–320pt, persisted | ✅ 210–320pt, persisted on release | ❌ fixed 240px minimum, no handle |
-| Hide/show sidebar | ✅ ⌘S, animated | ✅ Ctrl+S, animated | ✅ Ctrl+S, not animated; below 1100px it also hides while a task is open |
-| Peek sidebar from the left edge when hidden | ✅ 6pt strip, 350ms grace | ✅ 8pt strip, closes as the pointer leaves (no grace) | ❌ |
+| Hide/show sidebar | ✅ ⌘S, animated | ✅ title bar button or Ctrl+S, animated | ✅ Ctrl+S, not animated; below 1100px it also hides while a task is open |
+| Peek sidebar from the left edge when hidden | ✅ 6pt strip, 350ms grace | ✅ 6pt strip, 350ms grace | ❌ |
 | Page frame (rounded card inset around the page) | ✅ width/corner/full-screen options | ✅ same options, Ctrl+Alt+F | ◐ fixed card (12px corners, 8px inset, none on the left beside the sidebar), always on; no options or shortcut |
 | Window size/position persisted | ✅ frame autosaved by name | ✅ bounds incl. maximized, 800×560 min | ❌ no persistence in code |
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window + closable InfoBar | ◐ no failure screen: a store that won't open prints to stderr and quits; AlertDialog on failed actions |
@@ -107,7 +106,7 @@ Headline gaps:
 | List layout grouped by lane | ◐ no drag; always shows backlog, ignores swimlanes | ◐ no drag; always shows backlog, ignores swimlanes; all labels shown | ◐ no drag; always shows backlog; opening a row clears active filters |
 | Task context menu (card and row) | ✅ rename, pin, status/priority/type/labels, copy ID, release, archive, delete | ✅ same + Open…, Add Link… | ◐ Move to lane (lands at its end), pin, release, archive, delete; no rename, copy ID, or field pickers |
 | Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ◐ Esc closes the panel; no Delete key |
-| Keyboard move to prev/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ◐ Ctrl+`[`/`]` puts the task at the end of the lane (top on macOS/Windows); Ctrl+Enter |
+| Keyboard move to top of previous/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ✅ Ctrl+`[`/`]` and Ctrl+Enter |
 | Done lanes time window (7d/30d/all) | ✅ | ✅ | ✅ |
 | Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ◐ any lane folds to a strip (header click, lane menu, ⌥⌘B for the backlog), also with swimlanes, and takes drops; remembered per lane; no Hidden, and List doesn't fold | ✅ per-project setting, animated rail & List drawer, drag-to-Done drop target, Ctrl+Shift+D | ❌ |
 
@@ -134,7 +133,8 @@ Headline gaps:
 | Live Preview: caret line raw, other lines formatted | ✅ all lines formatted when unfocused | ◐ rendered preview surface when unfocused; hidden-span styling in edit mode | ✅ marks hidden off the caret line |
 | Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ h4–h6 render at h3 size; no nested inline marks; `__bold__` renders as italic; only `- [x]` counts as done; rules dimmed, not drawn (`***`/`___` unsupported); list markers and `[ ]` not redrawn |
 | Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ◐ works in preview surface only | ❌ not clickable |
-| Clickable links | ✅ in the editor (`.link` attribute, AppKit's own link click; no custom handler) | ◐ preview surface only; http/https/mailto only | ❌ underlined but not activated |
+| Clickable links | ✅ in the editor (`.link` attribute, AppKit's own link click; no custom handler) | ◐ preview surface only; http/https/mailto only; notes Link uses an inline field (Ctrl+Shift+K) | ❌ underlined but not activated |
+| Note images | ◐ paste inserts `attachments/…`; preview follows the editor | ◐ preview only local `attachments/` files; Image button calls `AddAttachment`; web and `file://` sources are not loaded | ❌ |
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ❌ dimmed fences, single mono style |
 | Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ❌ |
 | ⌘B / ⌘I wrap selection | ✅ (⌘B bold, ⌘I italic) | ✅ Ctrl+B/I | ◐ Ctrl+B/I, toggles off when the selection includes the marks; does nothing without a selection (macOS/Windows insert an empty pair) |
@@ -178,10 +178,11 @@ Headline gaps:
 | Blocked chip on board (unfinished blocker) | ✅ board cards only | ✅ board cards only | ❌ |
 | Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ❌ | ❌ CLI (`connections`) |
 | Outside links create/disconnect in GUI | ❌ CLI/connector only | ❌ CLI only | ❌ CLI only |
+| File attachments on work items | ✅ GlassGroup section, drag & drop, NSOpenPanel multi-select, QuickLook thumbnails, Open, Show in Finder, Remove, missing-file state, ⇧⌘A, clipboard image paste | ✅ Picker, drag & drop, thumbnails, open, reveal in Explorer, remove, and missing-file state in TaskPanel | ✅ FileDialog multi-select, DropTarget, gdk_pixbuf thumbnails, gio open, FileManager1 reveal (w/ parent-dir fallback), confirm-gated remove, missing-file state |
 | Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ❌ C# model drops the fields; stored commits silently preserved | ❌ GUI; values preserved untouched through edits / CLI |
 | Commit details (full `git show`, open on GitHub/GitNav) | ✅ local sheet + external destinations (setting), Open Commit ⌥⌘O | ❌ | ❌ |
 | History tab per task | ✅ actor + sync outcome (applied/older/refused) | ✅ actor + relative time | ◐ field, values, timestamp; no actor, no outcome |
-| Restore a single history change in GUI | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ❌ no `Seq` in C# model, no wrapper, no button | ❌ CLI (`restore-change`) |
+| Restore a single history change in GUI | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ❌ CLI (`restore-change`) |
 | Archive/restore task + archived-items view | ✅ sheet per project | ✅ dialog per project | ✅ page per project (rows cannot be opened) |
 | Delete archived task for good | ✅ always confirms (ignores the delete setting) | ✅ inline confirm | ✅ confirms |
 | Agent chip / held-by display | ✅ card, row, panel (blocked highlighted on card/row) | ✅ card, row, panel | ✅ card, row, panel |
@@ -281,31 +282,30 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   `commit_id` keeps the stored one, so Windows edits never drop a commit), but reading the
   repository path, commit details, and connectors need an ABI addition.
 
-## Appendix B — Corrections to `windows/PARITY.md` (verified against source)
+## Appendix B — Windows implementation and checks
 
-`windows/PARITY.md` is materially stale. Claims found wrong in the current code:
-
-1. Export format is **v14** (`transfer.rs`). Older versions still import.
-2. Default window size is **1320×840 scaled** to the display (min 800×560); PARITY gives only the macOS 1280×800 and implies Windows matches.
-3. There is **no F11/fullscreen toggle** (PARITY §2.4 Windows column); the app only reacts if the presenter is already fullscreen.
-4. Store errors surface as a closable **InfoBar**, not a ContentDialog (§2.10 wrong).
-5. Pinned-row reorder is native drag on `Button` rows plus Move menu items, **not a ListView**.
-6. Sidebar section folding is **one global set** for all projects; PARITY §3.5's "remembered for every project" is ambiguous and reads as per project.
-7. The pager commits at **>30%** progress or on flick; the 45% in PARITY §3.6 is the macOS column, so Windows' threshold is undocumented.
-8. **Drag-to-reorder projects does not exist** — Manage Projects uses ↑↓ buttons; dots have no drag handlers (§3.9 wrong; §15.2's Windows column says only Ctrl+Alt+P).
-9. The New Project key box allows 10 chars with casing only (core validates ≤5 alphanumerics on submit); the hint reads `KEY-12`, not `KEY-1`.
-10. Theme swatch pages are **unlabelled** chevron cycles; "No color" exists only on page 3.
-11. Page-header icon-click and name-double-click rename are **not wired** there; both gestures exist only on the sidebar header.
-12. Overview has **no stat tiles at all** (a Progress card with open/in-progress captions; Overdue only as a heading in the Due dates card), and the Overview labels card has **no per-label progress** (progress lives on the Labels tab).
-13. Lane width clamp is **240–380**, not 240–300.
-14. Card titles wrap to **4 lines**, not 3; the "glass" card style is a translucent brush labelled Acrylic, translucent only in dark mode — **no `AcrylicBrush` is used anywhere**.
-15. Board landing glide is **185ms** in code, not 0.17s (cosmetic).
-16. List rows show **all** labels, not 2; double-click opens the edit sheet, it does not rename.
-17. The panel due-date picker has **no Today shortcut** (quick dates exist only in the sheet); it does have a ✕ "No due date" clear button.
-18. Checklist click-toggle and link activation work only in the **unfocused preview surface**; in edit mode they are inert, and tapping preview to edit places the caret at the end.
-19. "**Every action has a menu item and a shortcut**" is false: 7 menu commands have no shortcut, and all context-menu-only actions have none (§17 wrong).
-20. The store-failure text is "Your data could not be opened.", not "Can't Open Your Data" (cosmetic).
-21. Undocumented but present: swimlanes board, internal item links with blocked chip (Ctrl+L), mouse XButton project switching, `APP_PICK_FILE` test hook, notes-editor undo/redo (Ctrl+Z/Y), the Help menu (Keyboard Shortcuts, Agents guide, About; §17 lists only File, View, Project, Task). (Palette Settings results and the Ctrl+Shift+P alias *are* documented, in §16.8 and §17.) Undocumented and absent: connectors UI, outside links, cycles UI, repository/commit UI, history restore, atomic project-settings save.
+- All three apps use [JSON export format 14](core/src/transfer.rs) and can import older exports.
+- The window opens at 1320×840 scaled to the display, with an 800×560 minimum.
+  It responds to fullscreen changes but has no F11 toggle. Store errors appear in an InfoBar.
+- The sidebar pager switches projects past 30% or on a flick. Folding a section affects
+  all projects. Drag pinned rows to reorder them. Use the arrows in Manage Projects to
+  reorder projects.
+- Rename a project or change its icon from the sidebar header. The New Project form
+  accepts up to ten characters in the key field. The core enforces five alphanumeric
+  characters at most when saving.
+- Board lanes range from 240 to 380 pixels. Titles wrap to four lines. List rows show
+  all labels. Double-click a row to edit the work item. The sheet offers quick dates,
+  while the panel has a clear button.
+- Use Ctrl+/ to see shortcuts. The Help menu also links to the agents guide.
+  Context menu actions can lack a keyboard shortcut.
+- [Core tests](windows/tests/OpenBoard.Core.Tests/) exercise the C# wrapper against the Rust
+  library. The [UI test script](windows/tests/ui/run.ps1) uses WinApp CLI with
+  `APP_STORE` under `%TEMP%`, `APP_SEED=1` for sample projects and `APP_SET` for settings.
+  `APP_PICK_FILE` supplies a test file path.
+- The [C ABI](core/src/ffi.rs) takes NUL-terminated UTF-8 strings. Optional arguments
+  may be null. If supplied, the error output for `ob_store_open` needs writable space
+  for one pointer. Close each handle once with `ob_store_close` and release each returned
+  string once with `ob_string_free`.
 
 ## Appendix C — Platform-only features (no equivalent to compare)
 

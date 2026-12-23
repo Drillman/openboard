@@ -186,6 +186,8 @@ final class BoardDrag: NSObject {
     private var pendingDrop: TaskItem?
     private var dropRecovery: Task<Void, Never>?
     private var pendingCompletion: BoardDropCompletion?
+    /// The project changed under a drag: the rest of that gesture does nothing.
+    private var ignoresGesture = false
 
     /// A plain curve, not a spring: it ends exactly on time, so the real card takes over without a wait.
     private static let landingMotion = Animation.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.17)
@@ -198,6 +200,7 @@ final class BoardDrag: NSObject {
 
     /// Resolve the initial card once; subsequent events retain it even when its lazy row disappears.
     func update(location: CGPoint, start: CGPoint, model: AppModel) {
+        guard !ignoresGesture else { return }
         if let task = pointer.task {
             update(task, location: location, start: start, model: model)
             return
@@ -338,6 +341,19 @@ final class BoardDrag: NSObject {
             finishLanding(taskID, model: model)
         }
     }
+
+    /// Another project opens: its lanes can't take the card, so let go of it where it came from.
+    func leaveProject(model: AppModel) {
+        guard pointer.task != nil else { return }
+        ignoresGesture = true
+        guard pointer.landing == nil, model.dragging?.isLanding != true else { return }
+        session = UUID()
+        model.endDrag()
+        reset()
+    }
+
+    /// The mouse came up, whether or not a card was still held.
+    func gestureEnded() { ignoresGesture = false }
 
     /// The gesture was cut short (the window lost focus, the card went away): put the card back.
     func abandon(_ task: TaskItem, model: AppModel) {
@@ -529,6 +545,8 @@ final class BoardDrag: NSObject {
 
     func detach(model: AppModel) {
         session = UUID()
+        // A board that goes away may never hear the mouse come up.
+        ignoresGesture = false
         // A disappearing view may never deliver its animation completion. The write still owns
         // publication, but it must not clear a subsequent drag or leave the cursor pushed.
         pendingCompletion?.animationFinished = true
