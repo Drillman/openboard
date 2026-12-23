@@ -47,12 +47,14 @@ public sealed record TaskDraft
     public string? DueDate { get; set; }
     public string? ModuleId { get; set; }
     public string? EditingTaskId { get; set; }
+    /// The work item as it was when the sheet opened, so saving changes only what the sheet changed.
+    public TaskItem? Base { get; init; }
 
     public static TaskDraft Editing(TaskItem task) => new()
     {
         ProjectId = task.ProjectId, LaneId = task.LaneId, Title = task.Title, Notes = task.Notes, Kind = task.Kind,
         Priority = task.Priority, LabelIds = task.LabelIds.ToHashSet(), DueDate = task.DueDate, ModuleId = task.ModuleId,
-        EditingTaskId = task.Id,
+        EditingTaskId = task.Id, Base = task,
     };
 }
 
@@ -319,6 +321,14 @@ public sealed class AppModel : INotifyPropertyChanged
         catch (CoreException) { return new List<TaskChange>(); }
     }
 
+    /// Sets back what a History entry set, as a new edit every device takes.
+    public void RestoreChange(TaskChange change)
+    {
+        if (!change.CanRestore) return;
+        Attempt(() => Store.RestoreChange($"t{change.Seq}"));
+        Reload();
+    }
+
     public bool IsBlocked(string taskId) => blockedTaskIds.Contains(taskId);
 
     public List<ItemLink> LinksFor(string taskId)
@@ -351,6 +361,54 @@ public sealed class AppModel : INotifyPropertyChanged
     {
         if (!Attempt(() => Store.DeleteItemLink(linkId))) return;
         ReloadTasks();
+    }
+
+    public List<Attachment> AttachmentsFor(string taskId)
+    {
+        try { return Store.Attachments(taskId); }
+        catch (CoreException) { return new List<Attachment>(); }
+    }
+
+    public Attachment? AddAttachment(string taskId, string sourcePath, string? filename = null)
+    {
+        var added = Attempt(() => Store.AddAttachment(taskId, sourcePath, filename));
+        if (added is not null) Reloaded?.Invoke();
+        return added;
+    }
+
+    public int AddAttachments(string taskId, IEnumerable<(string SourcePath, string? Filename)> files)
+    {
+        var added = 0;
+        var errors = new List<string>();
+        foreach (var (sourcePath, filename) in files)
+        {
+            try
+            {
+                Store.AddAttachment(taskId, sourcePath, filename);
+                added++;
+            }
+            catch (CoreException error)
+            {
+                var label = string.IsNullOrWhiteSpace(filename) ? Path.GetFileName(sourcePath) : filename;
+                errors.Add($"{label}: {error.UserMessage}");
+            }
+        }
+        if (added > 0) Reloaded?.Invoke();
+        if (errors.Count > 0) ErrorMessage = string.Join("\n", errors);
+        return added;
+    }
+
+    public bool RemoveAttachment(string id)
+    {
+        if (!Attempt(() => Store.RemoveAttachment(id))) return false;
+        Reloaded?.Invoke();
+        return true;
+    }
+
+    public string? AttachmentPath(string id)
+    {
+        try { return Store.AttachmentPath(id); }
+        catch (CoreException) { return null; }
     }
 
 
@@ -1191,15 +1249,22 @@ public sealed class AppModel : INotifyPropertyChanged
     public bool Apply(TaskDraft draft)
     {
         if (draft.EditingTaskId is not { } id || Tasks.FirstOrDefault(item => item.Id == id) is not { } task) return false;
+        var baseTask = draft.Base ?? task;
         var title = draft.Title.Trim();
         if (title.Length == 0) return false;
-        Save(task with
+        Save(baseTask with
         {
             Title = title, Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority, DueDate = draft.DueDate,
             ModuleId = draft.ModuleId,
-        });
-        if (!task.LabelIds.ToHashSet().SetEquals(draft.LabelIds)) Attempt(() => Store.SetTaskLabels(id, draft.LabelIds));
-        if (draft.LaneId != task.LaneId && LanesFor(task.ProjectId).FirstOrDefault(lane => lane.Id == draft.LaneId) is { } target)
+        }, baseTask);
+        if (!baseTask.LabelIds.ToHashSet().SetEquals(draft.LabelIds))
+        {
+            // Only the labels this sheet added or removed; one an agent added meanwhile stays.
+            var now = Attempt(() => Store.Tasks(task.ProjectId))?.FirstOrDefault(item => item.Id == id) ?? task;
+            var labels = now.LabelIds.Except(baseTask.LabelIds.Except(draft.LabelIds)).Union(draft.LabelIds.Except(baseTask.LabelIds));
+            Attempt(() => Store.SetTaskLabels(id, labels));
+        }
+        if (draft.LaneId != baseTask.LaneId && LanesFor(task.ProjectId).FirstOrDefault(lane => lane.Id == draft.LaneId) is { } target)
         {
             MoveTask(id, target, 0);
         }
@@ -1252,14 +1317,14 @@ public sealed class AppModel : INotifyPropertyChanged
         if (task.ProjectId != SelectedProject?.Id || !MoveLocally(moved, int.MaxValue, doneChanged)) ReloadTasks();
     }
 
-    public void SetPriority(Priority priority, TaskItem task) => Save(task with { Priority = priority });
+    public void SetPriority(Priority priority, TaskItem task) => Save(task with { Priority = priority }, task);
 
     public void RenameTask(TaskItem task, string title)
     {
         RenamingTaskId = null;
         var trimmed = title.Trim();
         if (trimmed.Length == 0 || trimmed == task.Title) return;
-        Save(task with { Title = trimmed });
+        Save(task with { Title = trimmed }, task);
     }
 
     public void ClickTitle(TaskItem task)
@@ -1268,12 +1333,16 @@ public sealed class AppModel : INotifyPropertyChanged
         else SelectedTaskId = task.Id;
     }
 
-    public void Save(TaskItem task)
+    /// Saves what an editor changed from <paramref name="baseTask"/>, the task as that editor last showed it:
+    /// fields it didn't change keep what they are now in the store, so an edit that came in meanwhile (from an
+    /// agent, the command, or the board) isn't put back.
+    public void Save(TaskItem edited, TaskItem baseTask)
     {
+        if (edited.Same(baseTask) || edited.Title.Trim().Length == 0) return;
         var list = Tasks.ToList();
-        var index = list.FindIndex(item => item.Id == task.Id);
-        if (index < 0 || list[index].Same(task) || task.Title.Trim().Length == 0) return;
-        if (Attempt(() => Store.UpdateTask(task)) is not { } saved) return;
+        var index = list.FindIndex(item => item.Id == edited.Id);
+        if (index < 0) return;
+        if (Attempt(() => Store.UpdateTaskFrom(baseTask, edited)) is not { } saved) return;
         ReplaceLocally(saved, index);
     }
 
