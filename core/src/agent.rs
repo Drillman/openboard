@@ -387,9 +387,9 @@ fn batch_call(
         .get("tool")
         .and_then(Value::as_str)
         .ok_or_else(|| CoreError::invalid("Each line is {\"tool\": …, \"args\": {…}}."))?;
-    if ["delete_task", "export_data", "import_data", "import_file"].contains(&tool) {
+    if ["delete_task", "remove_attachment", "export_data", "import_data", "import_file"].contains(&tool) {
         return Err(CoreError::invalid(format!(
-            "'{tool}' isn't batched: archive instead of deleting, and export or import on their own."
+            "'{tool}' isn't batched: archive instead of deleting, and detach, export, or import on their own."
         )));
     }
     let mut args = line.get("args").cloned().unwrap_or_else(|| json!({}));
@@ -3116,6 +3116,17 @@ mod tests {
         assert!(run(&store, "remove_attachment", json!({ "id": "WEB-2", "attachment_id": att1_id })).is_err());
         assert!(att1_path.exists());
         assert!(run(&store, "remove_attachment", json!({ "id": "WEB-1", "attachment_id": "missing-id" })).is_err());
+
+        // batch refuses remove_attachment so a later rollback can't leave a row whose file is gone.
+        let batch_err = run_batch(
+            &store,
+            &[json!({ "tool": "remove_attachment", "args": { "id": "WEB-1", "attachment_id": att1_id } })],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(batch_err.contains("isn't batched"), "{batch_err}");
+        assert!(att1_path.exists());
+        assert_eq!(run(&store, "list_attachments", json!({ "id": "WEB-1" })).unwrap().as_array().unwrap().len(), 3);
 
         // detach removes the owning task's attachment row and stored file.
         let detached = run(&store, "remove_attachment", json!({ "id": "WEB-1", "attachment_id": att1_id })).unwrap();

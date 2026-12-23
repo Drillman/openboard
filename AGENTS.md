@@ -96,7 +96,7 @@ openboard discard-changes --after SEQ               take back this device's own 
 openboard batch < CALLS                             many calls, one transaction: JSON lines like
                                                     {"tool": "update_task", "args": {"id": "WEB-12", …}};
                                                     "$1.id" is call 1's answer's id; the first failure
-                                                    saves nothing (no delete, export, or import)
+                                                    saves nothing (no delete, detach, export, or import)
 openboard connector list | show ID                  installed connectors, their settings and last run
 openboard connector add FOLDER [--yes]              shows what it asks for; --yes adds it (an update
                                                     keeps its settings and secrets)
