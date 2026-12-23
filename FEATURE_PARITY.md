@@ -134,7 +134,7 @@ Headline gaps:
 | Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ h4–h6 render at h3 size; no nested inline marks; `__bold__` renders as italic; only `- [x]` counts as done; rules dimmed, not drawn (`***`/`___` unsupported); list markers and `[ ]` not redrawn |
 | Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ◐ works in preview surface only | ❌ not clickable |
 | Clickable links | ✅ in the editor (`.link` attribute, AppKit's own link click; no custom handler) | ◐ preview surface only; http/https/mailto only; notes Link uses an inline field (Ctrl+Shift+K) | ❌ underlined but not activated |
-| Note images | ◐ paste inserts `attachments/…`; preview follows the editor | ◐ preview only local `attachments/` files; Image button calls `AddAttachment`; web and `file://` sources are not loaded | ❌ |
+| Note images | ◐ paste inserts `attachments/…`; preview follows the editor | ◐ preview only local `attachments/` files, including mid-line and list images; click opens the file; Image button calls `AddAttachment`; web and `file://` sources are not loaded | ❌ |
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ❌ dimmed fences, single mono style |
 | Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ❌ |
 | ⌘B / ⌘I wrap selection | ✅ (⌘B bold, ⌘I italic) | ✅ Ctrl+B/I | ◐ Ctrl+B/I, toggles off when the selection includes the marks; does nothing without a selection (macOS/Windows insert an empty pair) |

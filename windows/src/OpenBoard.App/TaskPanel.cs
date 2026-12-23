@@ -306,7 +306,11 @@ public sealed class TaskPanel
     {
         if (!Model.ShowsInspector || Model.SelectedTask is not { } task)
         {
-            if (taskId is not null) SaveText();
+            if (taskId is not null)
+            {
+                notes.CancelLink();
+                SaveText();
+            }
             root.Visibility = Visibility.Collapsed;
             taskId = null;
             lastRenderKey = null;
@@ -323,7 +327,12 @@ public sealed class TaskPanel
         var renderKey = $"{task.Id}|{dataRevision}|{Ui.IsDark}|{showsHistory}";
         if (!isNew && renderKey == lastRenderKey) return;
         lastRenderKey = renderKey;
-        if (isNew && taskId is not null) SaveText();
+        if (isNew && taskId is not null)
+        {
+            notes.CancelLink();
+            SaveText();
+        }
+        else if (isNew) notes.CancelLink();
         taskId = task.Id;
         syncing = true;
         try
