@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (124 feature rows; a cell's first
+Counts generated mechanically from the tables below (125 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 100 | 12 | 13 | 125 |
 | Windows | 80 | 27 | 18 | 125 |
-| Linux | 29 | 49 | 47 | 125 |
+| Linux | 30 | 48 | 47 | 125 |
 
 Headline gaps:
 
@@ -106,7 +106,7 @@ Headline gaps:
 | List layout grouped by lane | ◐ no drag; always shows backlog, ignores swimlanes | ◐ no drag; always shows backlog, ignores swimlanes; all labels shown | ◐ no drag; always shows backlog; opening a row clears active filters |
 | Task context menu (card and row) | ✅ rename, pin, status/priority/type/labels, copy ID, release, archive, delete | ✅ same + Open…, Add Link… | ◐ Move to lane (lands at its end), pin, release, archive, delete; no rename, copy ID, or field pickers |
 | Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ◐ Esc closes the panel; no Delete key |
-| Keyboard move to prev/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ◐ Ctrl+`[`/`]` puts the task at the end of the lane (top on macOS/Windows); Ctrl+Enter |
+| Keyboard move to top of previous/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ✅ Ctrl+`[`/`]` and Ctrl+Enter |
 | Done lanes time window (7d/30d/all) | ✅ | ✅ | ✅ |
 | Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ❌ | ✅ per-project setting, animated rail & List drawer, drag-to-Done drop target, Ctrl+Shift+D | ❌ |
 
