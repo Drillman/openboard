@@ -112,6 +112,12 @@ public static class ProjectSettingsDialog
             {
                 var field = new TextBox { Text = label.Name }.Id($"label-name-{label.Name}");
                 field.TextChanged += (_, _) => label.Name = field.Text;
+                var isNameComposing = Ui.TrackComposition(field);
+                field.KeyDown += (_, e) =>
+                {
+                    // Unhandled, this Enter would press Save before the input method's text is in.
+                    if (e.Key == VirtualKey.Enter && isNameComposing()) e.Handled = true;
+                };
                 var dot = ColorButton(() => label.Color, color => label.Color = color);
                 var delete = Ui.IconButton("", "Delete label", () =>
                 {
