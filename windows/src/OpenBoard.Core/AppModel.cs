@@ -1317,6 +1317,7 @@ public sealed class AppModel : INotifyPropertyChanged
     // slot counts only visible cards in one row, so anchor it to a neighboring card.
     public static int SwimlaneIndex(List<string> lane, List<string> cell, string moving, int slot)
     {
+        slot = Math.Max(slot, 0);
         var original = lane.IndexOf(moving);
         if (original >= 0 && (cell.Count == 0 || cell.IndexOf(moving) == slot)) return original;
         var others = lane.Where(id => id != moving).ToList();

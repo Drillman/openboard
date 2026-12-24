@@ -11,6 +11,8 @@ public class ModelTests
     [InlineData("a", 0, 1)]
     [InlineData("x", 1, 2)]
     [InlineData("new", 2, 4)]
+    [InlineData("a", -1, 1)]
+    [InlineData("x", -1, 1)]
     public void SwimlaneSlotsRespectOtherRows(string id, int slot, int expected)
     {
         Assert.Equal(expected, AppModel.SwimlaneIndex(["first", "a", "x", "b", "last"], ["a", "b"], id, slot));
