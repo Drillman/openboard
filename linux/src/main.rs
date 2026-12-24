@@ -607,6 +607,7 @@ fn build(application: &gtk::Application) {
         let name = key.to_lower().name().map(|n| n.to_string()).unwrap_or_default();
         match (name.as_str(), ctrl, shift, alt) {
             ("k", true, false, false) => dialogs::palette(&a),
+            ("l", true, false, false) => dialogs::links::show(&a),
             ("n", true, true, false) => dialogs::edit_project(&a, None),
             ("n", true, false, false) => dialogs::new_task(&a, None),
             ("0", true, false, false) => a.go(View::Home),
