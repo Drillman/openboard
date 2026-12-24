@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using OpenBoard.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace OpenBoard.App;
@@ -74,7 +75,9 @@ public static class Dialogs
                 up.IsEnabled = index > 0;
                 down.IsEnabled = index < active.Count - 1;
                 var archive = Ui.Button("Archive", () => { model.ArchiveProject(project); Render(); }).Id($"manage-archive-{project.Key}");
-                list.Children.Add(Row(project, up, down, archive, Delete(project)));
+                var row = Row(project, up, down, archive, Delete(project));
+                AllowReorder(row, project.Id, position);
+                list.Children.Add(row);
             }
             list.Children.Add(Ui.Caption("Archived").Margin(4, 12, 0, 4));
             if (archived.Count == 0) list.Children.Add(Ui.Text("Archived projects show here.", 13, null, Ui.TextSecondary).Margin(4));
@@ -83,6 +86,33 @@ public static class Dialogs
                 var restore = Ui.Button("Restore", () => { model.RestoreProject(project); Render(); }).Id($"manage-restore-{project.Key}");
                 list.Children.Add(Row(project, restore, Delete(project)));
             }
+        }
+
+        // Drop a project on another to take its place, as in the sidebar's bottom bar.
+        void AllowReorder(FrameworkElement row, string projectId, int position)
+        {
+            const string prefix = "project:";
+            row.CanDrag = true;
+            row.AllowDrop = true;
+            row.DragStarting += (_, e) =>
+            {
+                e.Data.SetText(prefix + projectId);
+                e.Data.RequestedOperation = DataPackageOperation.Move;
+            };
+            row.DragOver += (_, e) =>
+            {
+                e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.Text) ? DataPackageOperation.Move : DataPackageOperation.None;
+                row.Opacity = 0.6;
+            };
+            row.DragLeave += (_, _) => row.Opacity = 1;
+            row.Drop += async (_, e) =>
+            {
+                row.Opacity = 1;
+                var text = await e.DataView.GetTextAsync();
+                if (!text.StartsWith(prefix, StringComparison.Ordinal) || text[prefix.Length..] == projectId) return;
+                model.MoveProject(text[prefix.Length..], position);
+                Render();
+            };
         }
 
         Button Delete(Project project)
@@ -108,7 +138,7 @@ public static class Dialogs
         }
 
         Render();
-        dialog.Content = Ui.Column(10, scroll, Ui.Caption("Use the arrows to change the order of projects in the sidebar."));
+        dialog.Content = Ui.Column(10, scroll, Ui.Caption("Drag projects, or use the arrows, to change their order in the sidebar."));
         return dialog;
     }
 
