@@ -250,6 +250,7 @@ public sealed class MarkdownEditor
         refresh.Stop();
         // On its own, the editor (or its preview) takes the height it's given, as it did without the check box.
         body.RowDefinitions[0].Height = Split ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        body.RowDefinitions[2].Height = Split ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         Grid.SetRow(preview, Split ? 2 : 0);
         ApplyEditorHeights();
         preview.BorderBrush = Split ? Ui.Divider : null;
@@ -570,7 +571,11 @@ public sealed class MarkdownEditor
         }
         preview.IsHitTestVisible = true;
         preview.Tag = "preview";
-        preview.Child = column;
+        // Beside the editor, a long note scrolls in the height that's left instead of running past it.
+        // The same scroll view stays while typing, and with it the place it's scrolled to.
+        if (!Split) preview.Child = column;
+        else if (preview.Child is ScrollViewer shown) shown.Content = column;
+        else preview.Child = Ui.Scroll(column);
         preview.Background = Ui.Transparent;
     }
 
