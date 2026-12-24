@@ -466,6 +466,32 @@ pub fn settings(app: &A) {
     let a = app.clone();
     data.append(&ui::text_button("Import…", "pill", move || import(&a)));
     body.append(&field("Data", &data));
+    let folders = ui::hbox(8);
+    for (label, folder) in [("Data folder", app.data_folder().to_owned()), ("Backups folder", app.backups())] {
+        let parent = window.downgrade();
+        folders.append(&ui::text_button(label, "pill", move || {
+            let Some(parent) = parent.upgrade() else { return };
+            if !folder.is_dir() {
+                gtk::AlertDialog::builder()
+                    .message("Folder unavailable")
+                    .detail(folder.display().to_string())
+                    .build()
+                    .show(Some(&parent));
+                return;
+            }
+            let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
+            glib::spawn_future_local(async move {
+                if let Err(error) = launcher.launch_future(Some(&parent)).await {
+                    gtk::AlertDialog::builder()
+                        .message("Couldn’t open folder")
+                        .detail(error.to_string())
+                        .build()
+                        .show(Some(&parent));
+                }
+            });
+        }));
+    }
+    body.append(&field("Open", &folders));
     let path = ui::wrapped(&app.store_path, "dim small", 48);
     path.set_selectable(true);
     body.append(&path);

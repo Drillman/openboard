@@ -29,7 +29,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 104 | 11 | 12 | 127 |
 | Windows | 88 | 27 | 12 | 127 |
-| Linux | 38 | 49 | 40 | 127 |
+| Linux | 39 | 49 | 39 | 127 |
 
 Headline gaps:
 
@@ -211,7 +211,7 @@ Headline gaps:
 | Import older export versions (v1–13) | ✅ same core importer | ✅ | ✅ |
 | Automatic daily backup, keep newest 14, Back Up Now | ✅ launch check + Data pane | ✅ hourly timer + Data pane button | ◐ startup/hourly check, keeps 14 (pre-import backups count, and one skips that day's automatic backup); no Back Up Now, no on/off setting |
 | Attached files in backups, brought back on import | ✅ setting in Data pane, on by default; summary alert counts missing files | ✅ setting in Data pane, on by default; summary dialog counts missing files | ✅ checkbox in Settings, on by default; summary counts missing files |
-| Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ❌ store path shown, no open action |
+| Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ✅ Settings opens the data and Backups folders |
 
 ## 11. Connectors
 

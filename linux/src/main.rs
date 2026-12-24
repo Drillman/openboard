@@ -412,8 +412,12 @@ impl App {
         }
     }
 
+    fn data_folder(&self) -> &Path {
+        Path::new(&self.store_path).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
+    }
+
     fn backups(&self) -> PathBuf {
-        Path::new(&self.store_path).parent().unwrap_or(Path::new(".")).join("Backups")
+        self.data_folder().join("Backups")
     }
 
     /// Writes a JSON export to `Backups/OpenBoard <today> <tag>.json`; false when it couldn't. The
