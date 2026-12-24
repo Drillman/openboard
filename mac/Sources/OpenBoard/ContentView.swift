@@ -327,6 +327,27 @@ struct SidebarToggle: View {
     }
 }
 
+/// Opens Home, the page for all projects (⌘0).
+struct HomeButton: View {
+    let model: AppModel
+
+    var body: some View {
+        let isSelected = model.destination == .home
+        Button {
+            model.destination = .home
+        } label: {
+            Image(systemName: isSelected ? "house.fill" : "house")
+        }
+        .glassButton(circle: true)
+        .controlSize(.small)
+        .focusEffectDisabled()
+        .focusable(false)
+        .help("Home: all projects (⌘0)")
+        .accessibilityLabel("Home")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 /// The translucent material AppKit uses behind sidebars.
 private struct SidebarMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {

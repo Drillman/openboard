@@ -47,6 +47,10 @@ struct SidebarView: View {
                     .padding(.leading, model.isFullScreen ? -6 : 0)
                     .offset(x: -windowInset, y: -windowInset)
                 Spacer()
+                // Across from the sidebar button and away from the project's own pages: Home is for all projects.
+                HomeButton(model: model)
+                    // On the search field's right edge.
+                    .padding(.trailing, -6)
             }
             .animation(.easeOut(duration: 0.15), value: model.fullScreenLightsY)
             .frame(height: Sidebar.titleBarRowHeight)

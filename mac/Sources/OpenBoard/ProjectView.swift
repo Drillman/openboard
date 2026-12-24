@@ -148,8 +148,11 @@ private struct TabActions: View {
     var body: some View {
         switch model.projectTab {
         case .overview:
-            Button("Edit Project…") { model.projectBeingEdited = project }
-                .glassButton()
+            HStack(spacing: 10) {
+                OverviewStyleMenu()
+                Button("Edit Project…") { model.projectBeingEdited = project }
+                    .glassButton()
+            }
         case .workItems:
             if size == .menu {
                 HStack(spacing: 10) {
