@@ -456,6 +456,10 @@
   <data name="History_Field_Agent" xml:space="preserve">
     <value>الوكيل</value>
   </data>
+  <data name="History_Field_Deleted" xml:space="preserve">
+    <value>محذوف</value>
+    <comment>History field: deleted</comment>
+  </data>
   <data name="Tab_Overview" xml:space="preserve">
     <value>نظرة عامة</value>
   </data>
