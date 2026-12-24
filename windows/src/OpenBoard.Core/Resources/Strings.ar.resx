@@ -1729,4 +1729,408 @@
   <data name="Opt_IconStyle_Focus" xml:space="preserve">
     <value>تركيز</value>
   </data>
+  <data name="Board_AccessibleName" xml:space="preserve">
+    <value>لوحة كانبان</value>
+    <comment>Screen reader name of the board.</comment>
+  </data>
+  <data name="Board_NewTaskTip" xml:space="preserve">
+    <value>مهمة جديدة · انقر مع Shift لإضافة التفاصيل</value>
+    <comment>Tooltip on a lane's add button.</comment>
+  </data>
+  <data name="Board_NewTaskWithDetails" xml:space="preserve">
+    <value>مهمة جديدة مع التفاصيل…</value>
+    <comment>Lane menu item; opens the full sheet.</comment>
+  </data>
+  <data name="Board_ShowMore" xml:space="preserve">
+    <value>عرض المزيد ({0} متبقية)</value>
+    <comment>{0}: number of cards not shown.</comment>
+  </data>
+  <data name="Board_ExpandLaneTip" xml:space="preserve">
+    <value>توسيع {0} ({1})</value>
+    <comment>{0}: lane name, {1}: number of tasks.</comment>
+  </data>
+  <data name="Board_ExpandDoneLaneTip" xml:space="preserve">
+    <value>توسيع {0} ({1}) — أفلت المهام هنا لتمييزها كمكتملة</value>
+    <comment>{0}: lane name, {1}: number of tasks.</comment>
+  </data>
+  <data name="Board_ExpandDoneCellTip" xml:space="preserve">
+    <value>توسيع {0} ({1} في {2}) — أفلت المهام هنا لتمييزها كمكتملة</value>
+    <comment>{0}: lane name, {1}: number of tasks, {2}: swimlane name.</comment>
+  </data>
+  <data name="Board_CollapsedLaneName" xml:space="preserve">
+    <value>{0} (مطوي، {1})</value>
+    <comment>Screen reader name of a collapsed lane. {0}: lane name, {1}: number of tasks.</comment>
+  </data>
+  <data name="Cmd_AttachFile" xml:space="preserve">
+    <value>إرفاق ملف…</value>
+    <comment>Task menu item.</comment>
+  </data>
+  <data name="Cmd_AttachImage" xml:space="preserve">
+    <value>إرفاق صورة محلية…</value>
+    <comment>Task menu item.</comment>
+  </data>
+  <data name="Cmd_GitRepository" xml:space="preserve">
+    <value>مستودع Git…</value>
+    <comment>Project menu item.</comment>
+  </data>
+  <data name="Count_AttachedFile_Zero" xml:space="preserve">
+    <value>لا ملفات مرفقة</value>
+    <comment>Plural form for 0.</comment>
+  </data>
+  <data name="Count_AttachedFile_One" xml:space="preserve">
+    <value>ملف مرفق واحد</value>
+    <comment>Plural form for 1.</comment>
+  </data>
+  <data name="Count_AttachedFile_Two" xml:space="preserve">
+    <value>ملفان مرفقان</value>
+    <comment>Plural form for 2.</comment>
+  </data>
+  <data name="Count_AttachedFile_Few" xml:space="preserve">
+    <value>{0} ملفات مرفقة</value>
+    <comment>Plural form for 3 to 10 in Arabic.</comment>
+  </data>
+  <data name="Count_AttachedFile_Many" xml:space="preserve">
+    <value>{0} ملفًا مرفقًا</value>
+    <comment>Plural form for 11 to 99 in Arabic.</comment>
+  </data>
+  <data name="Count_AttachedFile_Other" xml:space="preserve">
+    <value>{0} ملف مرفق</value>
+    <comment>Plural form for other counts.</comment>
+  </data>
+  <data name="Transfer_MissingAttachments" xml:space="preserve">
+    <value>لم يتم العثور على: {0}.</value>
+    <comment>After an import. {0}: a count, like "3 attached files".</comment>
+  </data>
+  <data name="Dialog_DeleteModuleTitle" xml:space="preserve">
+    <value>حذف "{0}"؟</value>
+    <comment>{0}: module name.</comment>
+  </data>
+  <data name="Dialog_DeleteModuleBody" xml:space="preserve">
+    <value>ستبقى المهام في المشروع بدون هذه الوحدة. لا يمكن التراجع عن ذلك.</value>
+    <comment>Body of the module delete confirmation.</comment>
+  </data>
+  <data name="Dialog_DeleteModuleButton" xml:space="preserve">
+    <value>حذف الوحدة</value>
+    <comment>Button in the module delete confirmation.</comment>
+  </data>
+  <data name="Dialog_UnsavedTitle" xml:space="preserve">
+    <value>تغييرات غير محفوظة</value>
+    <comment>Title when closing a sheet with edits.</comment>
+  </data>
+  <data name="Dialog_UnsavedBody" xml:space="preserve">
+    <value>هل تريد حفظ التغييرات قبل الإغلاق؟</value>
+    <comment>Body when closing a sheet with edits.</comment>
+  </data>
+  <data name="Dialog_Discard" xml:space="preserve">
+    <value>تجاهل</value>
+    <comment>Button that drops unsaved edits.</comment>
+  </data>
+  <data name="Git_WorkingTree" xml:space="preserve">
+    <value>شجرة العمل المحلية</value>
+    <comment>Header of the repository path field.</comment>
+  </data>
+  <data name="Git_RepositoryTitle" xml:space="preserve">
+    <value>مستودع Git للمشروع {0}</value>
+    <comment>{0}: project name.</comment>
+  </data>
+  <data name="Git_RepositoryHint" xml:space="preserve">
+    <value>اتركه فارغًا لإلغاء الربط. يبقى هذا المسار على هذا الكمبيوتر.</value>
+    <comment>Under the repository path field.</comment>
+  </data>
+  <data name="Git_LinkCommit" xml:space="preserve">
+    <value>ربط إيداع…</value>
+    <comment>Button when a task has no commit.</comment>
+  </data>
+  <data name="Git_ChangeCommit" xml:space="preserve">
+    <value>تغيير…</value>
+    <comment>Button when a task has a commit.</comment>
+  </data>
+  <data name="Git_Commit" xml:space="preserve">
+    <value>إيداع Git</value>
+    <comment>Heading in the task panel.</comment>
+  </data>
+  <data name="Git_CopyCommit" xml:space="preserve">
+    <value>نسخ معرّف الإيداع الكامل</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Git_CommitId" xml:space="preserve">
+    <value>معرّف الإيداع</value>
+    <comment>Header of the commit field.</comment>
+  </data>
+  <data name="Git_CommitPlaceholder" xml:space="preserve">
+    <value>تجزئة قصيرة أو كاملة</value>
+    <comment>Placeholder of the commit field.</comment>
+  </data>
+  <data name="Git_LinkCommitTitle" xml:space="preserve">
+    <value>ربط إيداع Git</value>
+    <comment>Dialog title.</comment>
+  </data>
+  <data name="Git_LinkCommitHint" xml:space="preserve">
+    <value>اختر شجرة العمل المحلية من قائمة مستودع Git في المشروع.</value>
+    <comment>Under the commit field.</comment>
+  </data>
+  <data name="Git_Unlink" xml:space="preserve">
+    <value>إلغاء الربط</value>
+    <comment>Button that removes a task's commit.</comment>
+  </data>
+  <data name="Git_EnterCommit" xml:space="preserve">
+    <value>أدخل معرّف إيداع.</value>
+    <comment>Error under the commit field.</comment>
+  </data>
+  <data name="Git_OpenOnGitHub" xml:space="preserve">
+    <value>فتح على GitHub</value>
+    <comment>Button in the commit details.</comment>
+  </data>
+  <data name="IconPicker_SearchIcons" xml:space="preserve">
+    <value>البحث في الأيقونات</value>
+    <comment>Placeholder.</comment>
+  </data>
+  <data name="IconPicker_NoMatches" xml:space="preserve">
+    <value>لا توجد أيقونات مطابقة</value>
+    <comment>Shown when a search finds nothing.</comment>
+  </data>
+  <data name="Sidebar_HideTip" xml:space="preserve">
+    <value>إخفاء الشريط الجانبي (Ctrl+S)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Sidebar_ShowTip" xml:space="preserve">
+    <value>إظهار الشريط الجانبي (Ctrl+S)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Sidebar_Untitled" xml:space="preserve">
+    <value>بلا عنوان</value>
+    <comment>A project with no name yet.</comment>
+  </data>
+  <data name="Notes_BoldTip" xml:space="preserve">
+    <value>غامق (Ctrl+B)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_ItalicTip" xml:space="preserve">
+    <value>مائل (Ctrl+I)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_Size" xml:space="preserve">
+    <value>الحجم</value>
+    <comment>Toolbar button that sets the text size.</comment>
+  </data>
+  <data name="Notes_SizeTip" xml:space="preserve">
+    <value>حجم النص</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_Body" xml:space="preserve">
+    <value>نص عادي</value>
+    <comment>Text size choice.</comment>
+  </data>
+  <data name="Notes_Heading" xml:space="preserve">
+    <value>عنوان {0}</value>
+    <comment>Text size choice. {0}: 1 to 3.</comment>
+  </data>
+  <data name="Notes_BulletedList" xml:space="preserve">
+    <value>قائمة نقطية</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_NumberedList" xml:space="preserve">
+    <value>قائمة مرقمة</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_Link" xml:space="preserve">
+    <value>رابط</value>
+    <comment>Toolbar button.</comment>
+  </data>
+  <data name="Notes_LinkTip" xml:space="preserve">
+    <value>إضافة رابط (Ctrl+Shift+K)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_Image" xml:space="preserve">
+    <value>صورة</value>
+    <comment>Toolbar button, and the caption of an image without one.</comment>
+  </data>
+  <data name="Notes_ImageTip" xml:space="preserve">
+    <value>إضافة صورة</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Notes_ImageNeedsTask" xml:space="preserve">
+    <value>أنشئ عنصر العمل قبل إضافة صورة.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Notes_ImageUnreadable" xml:space="preserve">
+    <value>تعذرت قراءة الصورة المحددة.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Overview_Open" xml:space="preserve">
+    <value>مفتوحة</value>
+    <comment>Count tile: open tasks.</comment>
+  </data>
+  <data name="Project_DoneHidden" xml:space="preserve">
+    <value>المكتملة مخفية ({0}) · إظهار</value>
+    <comment>{0}: number of done tasks not listed.</comment>
+  </data>
+  <data name="Project_ShowDoneLanes" xml:space="preserve">
+    <value>إظهار أعمدة المكتملة</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Recovery_Title" xml:space="preserve">
+    <value>تعذر فتح بياناتك</value>
+    <comment>Heading when the store won't open.</comment>
+  </data>
+  <data name="Recovery_TitleAgain" xml:space="preserve">
+    <value>ما زال فتح بياناتك متعذرًا</value>
+    <comment>Heading after a retry failed.</comment>
+  </data>
+  <data name="Recovery_OpenFolder" xml:space="preserve">
+    <value>فتح المجلد</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="Recovery_BrowseCopies" xml:space="preserve">
+    <value>تصفح النسخ المحفوظة</value>
+    <comment>Under Backups.</comment>
+  </data>
+  <data name="Recovery_NoBackups" xml:space="preserve">
+    <value>مجلد النسخ الاحتياطي غير متاح</value>
+    <comment>Under Backups.</comment>
+  </data>
+  <data name="Recovery_ViewBackups" xml:space="preserve">
+    <value>عرض النسخ الاحتياطية</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="Recovery_Details" xml:space="preserve">
+    <value>التفاصيل التقنية</value>
+    <comment>Expander header.</comment>
+  </data>
+  <data name="Recovery_Retry" xml:space="preserve">
+    <value>إعادة المحاولة</value>
+    <comment>Button.</comment>
+  </data>
+  <data name="Recovery_HintNotDatabase" xml:space="preserve">
+    <value>لا يستطيع OpenBoard قراءة هذا الملف كقاعدة بيانات. تأكد من أنه الملف الصحيح أو ابحث عن نسخة احتياطية حديثة.</value>
+    <comment>What to do about a damaged file.</comment>
+  </data>
+  <data name="Recovery_HintLocked" xml:space="preserve">
+    <value>يستخدم برنامج آخر ملف البيانات. أغلقه ثم حاول مرة أخرى.</value>
+    <comment>What to do about a locked file.</comment>
+  </data>
+  <data name="Recovery_HintAccess" xml:space="preserve">
+    <value>تأكد من أن ملف البيانات متاح وأن لديك إذنًا بفتحه، ثم حاول مرة أخرى.</value>
+    <comment>What to do about any other failure.</comment>
+  </data>
+  <data name="Setting_BackUpAttachments" xml:space="preserve">
+    <value>تضمين المرفقات في النسخ الاحتياطية</value>
+    <comment>Setting title.</comment>
+  </data>
+  <data name="Setting_BackUpAttachments_Desc" xml:space="preserve">
+    <value>يحتفظ أيضًا بنسخة من كل ملف مرفق.</value>
+    <comment>Setting description.</comment>
+  </data>
+  <data name="Setting_BackUpAttachments_Tip" xml:space="preserve">
+    <value>عندها يعيد استيراد نسخة احتياطية الملفات التي حذفتها. تبقى نسخة الملف المحذوف حتى إزالة آخر نسخة احتياطية تتضمنه.</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Backup_Failed" xml:space="preserve">
+    <value>فشل النسخ الاحتياطي: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Backup_AttachmentsFailed" xml:space="preserve">
+    <value>لم تُنسخ بعض المرفقات احتياطيًا: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Error_NotFound" xml:space="preserve">
+    <value>لم يعد هذا العنصر موجودًا.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Panel_Attachments" xml:space="preserve">
+    <value>المرفقات</value>
+    <comment>Heading in the task panel.</comment>
+  </data>
+  <data name="Panel_AttachImageTip" xml:space="preserve">
+    <value>إرفاق صورة محلية (Ctrl+Shift+G)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Panel_AttachFileTip" xml:space="preserve">
+    <value>إرفاق ملف… (Ctrl+Shift+A)</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Panel_AttachmentsEmpty" xml:space="preserve">
+    <value>أفلت الملفات هنا أو انقر على + للإرفاق</value>
+    <comment>Shown when a task has no attachments.</comment>
+  </data>
+  <data name="Panel_AttachDrop" xml:space="preserve">
+    <value>إرفاق</value>
+    <comment>Shown beside the pointer while dragging files.</comment>
+  </data>
+  <data name="Panel_MissingFile" xml:space="preserve">
+    <value>ملف مفقود</value>
+    <comment>State of an attachment whose file is gone.</comment>
+  </data>
+  <data name="Panel_MissingFileName" xml:space="preserve">
+    <value>{0} — ملف مفقود</value>
+    <comment>{0}: file name.</comment>
+  </data>
+  <data name="Panel_MissingFileSize" xml:space="preserve">
+    <value>ملف مفقود · {0}</value>
+    <comment>{0}: file size.</comment>
+  </data>
+  <data name="Panel_FileIsMissing" xml:space="preserve">
+    <value>الملف مفقود</value>
+    <comment>Tooltip on a disabled button.</comment>
+  </data>
+  <data name="Panel_OpenFile" xml:space="preserve">
+    <value>فتح</value>
+    <comment>Tooltip: opens an attachment.</comment>
+  </data>
+  <data name="Panel_RevealFile" xml:space="preserve">
+    <value>إظهار في المستكشف</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Panel_RemoveAttachment" xml:space="preserve">
+    <value>إزالة المرفق</value>
+    <comment>Tooltip.</comment>
+  </data>
+  <data name="Panel_AttachImageFailed" xml:space="preserve">
+    <value>تعذر إرفاق الصورة: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Panel_FilesUnreadable" xml:space="preserve">
+    <value>تعذرت قراءة الملفات المحددة.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Panel_AttachFilesFailed" xml:space="preserve">
+    <value>تعذر إرفاق الملفات: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Panel_AttachDroppedFailed" xml:space="preserve">
+    <value>تعذر إرفاق الملفات المُفلتة: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Panel_OnlyFiles" xml:space="preserve">
+    <value>يمكن إرفاق الملفات العادية فقط.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Panel_AttachmentMissing" xml:space="preserve">
+    <value>ملف هذا المرفق مفقود.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Panel_AttachmentNotOpened" xml:space="preserve">
+    <value>تعذر فتح هذا المرفق.</value>
+    <comment>Error.</comment>
+  </data>
+  <data name="Panel_OpenAttachmentFailed" xml:space="preserve">
+    <value>تعذر فتح المرفق: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Panel_RevealAttachmentFailed" xml:space="preserve">
+    <value>تعذر إظهار المرفق: {0}</value>
+    <comment>{0}: what went wrong.</comment>
+  </data>
+  <data name="Panel_BringBack" xml:space="preserve">
+    <value>استعادة عنصر العمل هذا</value>
+    <comment>Tooltip on a History entry of a deleted item.</comment>
+  </data>
+  <data name="Panel_RevertChange" xml:space="preserve">
+    <value>التراجع عن التغيير</value>
+    <comment>Tooltip on a History entry.</comment>
+  </data>
+  <data name="Search_SectionLabels" xml:space="preserve">
+    <value>التسميات</value>
+    <comment>Heading of labels in the search results.</comment>
+  </data>
 </root>
