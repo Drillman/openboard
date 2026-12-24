@@ -124,6 +124,7 @@ enum SnapshotRunner {
         await captureLivePreview(model: model, window: window, output: output)
         await checkOpenInSheet(model: model, window: window, output: output)
         await checkSavedLongNotes(model: model, window: window)
+        await checkPanelNotesFill(model: model, window: window, output: output)
         await checkItemLinks(model: model, window: window, output: output)
 
         await setUpConnectors(model: model, window: window, output: output)
@@ -475,6 +476,65 @@ enum SnapshotRunner {
         model.taskDraft = nil
         try? await Task.sleep(for: .milliseconds(400))
         model.save(task, from: long)
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// The task panel's notes grow with their text: short ones keep 150 pt, longer ones grow, and
+    /// long ones stop at the panel's bottom and scroll inside, where typing at their end keeps the
+    /// caret in view. Logs `NOTESFILL` lines and saves `task-panel-notes-short/medium/long-light/dark.png`;
+    /// the notes are put back.
+    private static func checkPanelNotesFill(model: AppModel, window: NSWindow, output: URL) async {
+        guard let project = model.projects.first, let task = model.tasks(forProject: project.id).first else { return }
+        model.destination = .project(project.id)
+        model.projectTab = .workItems
+        let medium = (1...12).map { "- Line \($0) of a note" }.joined(separator: "\n")
+        for (name, notes) in [("short", "A short note."), ("medium", medium), ("long", longNotes)] {
+            var edited = task
+            edited.notes = notes
+            model.save(edited, from: model.tasks.first { $0.id == task.id } ?? task)
+            model.selectedTaskID = task.id
+            try? await Task.sleep(for: .milliseconds(900))
+            guard let content = window.contentView, let editor = notesEditor(in: window), let box = editor.enclosingScrollView,
+                  let panel = box.superview?.enclosingScrollView
+            else {
+                fail("NOTESFILL \(name) notes -> no notes editor")
+                continue
+            }
+            let boxFrame = box.convert(box.bounds, to: content)
+            let panelFrame = panel.convert(panel.bounds, to: content)
+            // Flipped or not, the gap is measured between the two bottoms: the group's and the page's padding.
+            let gap = content.isFlipped ? panelFrame.maxY - boxFrame.maxY : boxFrame.minY - panelFrame.minY
+            let scrolls = editor.frame.height > box.contentSize.height + 20
+            let tall = boxFrame.height.rounded()
+            let sized = switch name {
+            case "short": tall == 150 && !scrolls
+            case "medium": tall > 150 && gap > 25 && !scrolls
+            default: abs(gap - 24) <= 1 && scrolls
+            }
+            check(sized, """
+                NOTESFILL \(name) notes -> box \(Int(boxFrame.height)) tall, \(Int(gap)) above the panel's bottom, \
+                scrolls inside \(scrolls)
+                """)
+            if name == "long" {
+                window.makeFirstResponder(editor)
+                editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+                editor.scrollRangeToVisible(editor.selectedRange())
+                for _ in 0..<3 { editor.insertNewline(nil) }
+                try? await Task.sleep(for: .milliseconds(400))
+                let caretShows = box.documentVisibleRect.intersects(caretRect(editor))
+                check(caretShows, "NOTESFILL typing on the last line -> caret in view \(caretShows)")
+                window.makeFirstResponder(nil)
+            }
+            for (mode, appearance) in modes {
+                NSApp.appearance = NSAppearance(named: appearance)
+                try? await Task.sleep(for: .milliseconds(500))
+                capture(window, to: output.appending(path: "task-panel-notes-\(name)-\(mode).png"))
+            }
+            NSApp.appearance = NSAppearance(named: .aqua)
+        }
+        model.selectedTaskID = nil
+        try? await Task.sleep(for: .milliseconds(400))
+        model.save(task, from: model.tasks.first { $0.id == task.id } ?? task)
         try? await Task.sleep(for: .milliseconds(300))
     }
 
