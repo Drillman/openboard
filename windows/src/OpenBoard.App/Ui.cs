@@ -181,6 +181,7 @@ public static class Ui
         box.TextCompositionStarted += (_, _) => composing = true;
         box.TextCompositionEnded += (_, _) =>
         {
+            if (!composing) return;
             composing = false;
             onCompleted?.Invoke();
         };
