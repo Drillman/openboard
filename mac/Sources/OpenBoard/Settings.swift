@@ -34,6 +34,7 @@ enum SettingKey {
     static let newTaskPosition = "newTaskPosition"
     static let confirmDeletes = "confirmDeletes"
     static let automaticBackups = "automaticBackups"
+    static let backUpAttachments = "backUpAttachments"
     static let lastBackupAt = "lastBackupAt"
     static let settingsTab = "settingsTab"
     static let swipeBetweenProjects = "swipeBetweenProjects"
@@ -78,6 +79,7 @@ enum SettingKey {
             newTaskPosition: NewTaskPosition.bottom.rawValue,
             confirmDeletes: true,
             automaticBackups: true,
+            backUpAttachments: true,
             swipeBetweenProjects: true,
             themeTint: ThemeTint.window.rawValue,
             sidebarShowsPlanning: true,
