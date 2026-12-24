@@ -337,6 +337,12 @@ public sealed class AppModel : INotifyPropertyChanged
         catch (CoreException) { return new List<ItemLink>(); }
     }
 
+    public List<OutsideLink> OutsideLinksFor(string taskId)
+    {
+        try { return Store.OutsideLinks(taskId); }
+        catch (CoreException) { return new List<OutsideLink>(); }
+    }
+
     public TaskItem? FindTaskById(string taskId)
     {
         if (Tasks.FirstOrDefault(task => task.Id == taskId) is { } current) return current;

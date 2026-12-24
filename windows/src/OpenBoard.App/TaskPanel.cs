@@ -53,6 +53,8 @@ public sealed class TaskPanel
     private int noteImagesGeneration;
     private readonly StackPanel attachments = new() { Spacing = 6 };
     private readonly Border attachmentsCard;
+    private readonly FlowPanel outsideLinks = new() { Spacing = 6 };
+    private readonly Border outsideLinksCard;
     private string? lastAttachmentsKey;
     private int attachmentsGeneration;
     private readonly MarkdownEditor notes;
@@ -225,7 +227,8 @@ public sealed class TaskPanel
         var linksGroup = Ui.Column(6,
             Ui.Columns("*,auto", Ui.BodyStrong("Links"), addLink),
             links);
-        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, Group(linksGroup), Group(commit), Group(dates));
+        outsideLinksCard = Group(Ui.Column(6, Ui.BodyStrong("Linked"), outsideLinks)).Id("panel-outside-links", "Linked outside OpenBoard");
+        var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, outsideLinksCard, Group(linksGroup), Group(commit), Group(dates));
         details.Padding = new Thickness(0, 10, 0, 16);
         detailsScroll.Content = details;
         Grid.SetRow(detailsScroll, 1);
@@ -402,6 +405,7 @@ public sealed class TaskPanel
             RenderLabels(task);
             RenderAgent(task);
             RenderAttachments(task);
+            RenderOutsideLinks(task);
             RenderLinks(task);
             var history = HistoryFor(task);
             RenderDates(task, history);
@@ -448,6 +452,42 @@ public sealed class TaskPanel
         menu.Items.Add(Ui.Item("Manage Labels…", () => Model.ProjectBeingEdited = Model.ProjectOf(task), ""));
         add.Flyout = menu;
         labels.Children.Add(add);
+    }
+
+    /// A chip for each outside item a connector tied this one to. Only its connector changes these.
+    private void RenderOutsideLinks(TaskItem task)
+    {
+        outsideLinks.Children.Clear();
+        var items = Model.OutsideLinksFor(task.Id);
+        outsideLinksCard.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var link in items)
+        {
+            var address = link.WebAddress;
+            var name = $"{link.Connector} {link.OutsideId}";
+            var chip = new Button
+            {
+                Content = Ui.Row(6, Ui.Icon(address is null ? "\uE71B" : "\uE8A7", 11, Ui.TextSecondary), Ui.Text(name, 12)),
+                Padding = new Thickness(8, 3, 8, 3),
+            }.Id($"outside-link-{link.Connector}", name);
+            chip.Tip(address is null ? $"Linked by {link.Connector}. Click to copy its ID." : link.Url);
+            // A disabled button takes no right-click, so one without an address stays on and copies its ID.
+            chip.Click += (_, _) =>
+            {
+                if (address is null) CopyText(link.OutsideId);
+                else _ = Launcher.LaunchUriAsync(address);
+            };
+            chip.ContextFlyout = Ui.Menu(
+                Ui.Item($"Copy {link.OutsideId}", () => CopyText(link.OutsideId), "\uE8C8", "outside-link-copy-id"),
+                link.Url.Length > 0 ? Ui.Item("Copy Link", () => CopyText(link.Url), "\uE71B", "outside-link-copy-url") : null);
+            outsideLinks.Children.Add(chip);
+        }
+    }
+
+    private static void CopyText(string text)
+    {
+        var package = new DataPackage();
+        package.SetText(text);
+        Clipboard.SetContent(package);
     }
 
     private void RenderLinks(TaskItem task)
