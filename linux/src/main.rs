@@ -15,7 +15,7 @@ mod sidebar;
 mod ui;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -78,6 +78,7 @@ pub struct State {
     pub filter: Filter,
     pub lanes: Vec<Lane>,
     pub tasks: Vec<TaskItem>,
+    pub blocked: HashSet<String>,
     pub labels: Vec<TaskLabel>,
     pub modules: Vec<Module>,
     pub pins: Vec<Pin>,
@@ -95,6 +96,8 @@ pub struct State {
     pub solid: bool,
     /// Done lanes show items finished in this many days; 0 shows all.
     pub done_days: i64,
+    /// Backups keep a copy of the attached files too.
+    pub back_up_files: bool,
     /// The app icon chosen in Settings, like `columns-dark`.
     pub icon: String,
     /// The window is narrow (half a screen in a tiling layout): less sits side by side.
@@ -103,6 +106,15 @@ pub struct State {
 }
 
 impl State {
+    /// The selected task, destination lane and insertion index for Ctrl+[ and Ctrl+].
+    fn keyboard_move_target(&self, step: isize) -> Option<(String, String, u32)> {
+        let selected = self.selected.as_ref()?;
+        let task = self.tasks.iter().find(|task| &task.id == selected)?;
+        let current = self.lanes.iter().position(|lane| lane.id == task.lane_id)?;
+        let destination = self.lanes.get(current.checked_add_signed(step)?)?;
+        Some((task.id.clone(), destination.id.clone(), 0))
+    }
+
     /// Hidden by Ctrl S, and while a narrow window shows the task panel.
     pub fn sidebar_shown(&self) -> bool {
         self.sidebar && !(self.compact && self.selected.is_some())
@@ -227,6 +239,8 @@ impl App {
         let pid = s.pid.clone();
         s.lanes = self.store.lanes(pid.clone()).unwrap_or_default();
         s.tasks = self.store.tasks(pid.clone()).unwrap_or_default();
+        // Home also displays tasks from other projects.
+        s.blocked = self.store.blocked_task_ids(None).unwrap_or_default().into_iter().collect();
         s.labels = self.store.labels(pid.clone()).unwrap_or_default();
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
         s.pins = self.store.pins(pid).unwrap_or_default();
@@ -262,8 +276,18 @@ impl App {
         let s = self.st.borrow();
         let show: String = s.show.iter().map(|on| if *on { '1' } else { '0' }).collect();
         let text = format!(
-            "project={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nicon={}\n",
-            s.pid, s.list, s.appearance, s.accent, s.sidebar, s.backlog_column, s.dense, s.solid, s.done_days, s.icon
+            "project={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nicon={}\n",
+            s.pid,
+            s.list,
+            s.appearance,
+            s.accent,
+            s.sidebar,
+            s.backlog_column,
+            s.dense,
+            s.solid,
+            s.done_days,
+            s.back_up_files,
+            s.icon
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -371,16 +395,10 @@ impl App {
         self.refresh();
     }
 
-    /// Moves the selected work item `step` lanes along the board, to the end of that lane.
-    pub fn move_selected(self: &Rc<Self>, step: i64) {
-        let target = {
-            let s = self.st.borrow();
-            let Some(task) = s.selected.as_ref().and_then(|id| s.tasks.iter().find(|t| &t.id == id)) else { return };
-            let Some(at) = s.lanes.iter().position(|l| l.id == task.lane_id) else { return };
-            let Some(lane) = usize::try_from(at as i64 + step).ok().and_then(|i| s.lanes.get(i)) else { return };
-            (task.id.clone(), lane.id.clone(), s.tasks.iter().filter(|t| t.lane_id == lane.id).count() as u32)
-        };
-        self.act(self.store.move_task(target.0, target.1, target.2));
+    /// Ctrl+[ and Ctrl+] move the selected work item to the top of the previous or next lane.
+    pub fn move_selected(self: &Rc<Self>, step: isize) {
+        let Some((task_id, lane_id, index)) = self.st.borrow().keyboard_move_target(step) else { return };
+        self.act(self.store.move_task(task_id, lane_id, index));
     }
 
     pub fn done_selected(self: &Rc<Self>) {
@@ -394,7 +412,8 @@ impl App {
         Path::new(&self.store_path).parent().unwrap_or(Path::new(".")).join("Backups")
     }
 
-    /// Writes a JSON export to `Backups/OpenBoard <today> <tag>.json`; false when it couldn't.
+    /// Writes a JSON export to `Backups/OpenBoard <today> <tag>.json`; false when it couldn't. The
+    /// attached files follow on a thread of their own: the first time there may be gigabytes to copy.
     pub fn write_backup(&self, tag: &str) -> bool {
         let folder = self.backups();
         let name = format!("OpenBoard {} {tag}", ui::today());
@@ -403,8 +422,15 @@ impl App {
             && std::fs::write(folder.join(format!("{}.json", name.trim_end())), json).is_ok();
         if !written {
             eprintln!("openboard: backup to {} failed", folder.display());
+            return false;
         }
-        written
+        let (store, copying) = (self.store.clone(), self.st.borrow().back_up_files);
+        std::thread::spawn(move || {
+            if let Err(error) = store.back_up_attachments(copying) {
+                eprintln!("openboard: some attachments weren't backed up: {error}");
+            }
+        });
+        true
     }
 
     /// A JSON export next to the data file once a day, the newest 14 kept, as the Mac app does.
@@ -430,6 +456,7 @@ fn load_settings(state: &mut State) {
     state.show = [true; 5];
     state.backlog_column = true;
     state.done_days = 30;
+    state.back_up_files = true;
     let Ok(text) = std::fs::read_to_string(settings_path()) else { return };
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else { continue };
@@ -444,6 +471,7 @@ fn load_settings(state: &mut State) {
             "dense" => state.dense = value == "true",
             "solid" => state.solid = value == "true",
             "done" => state.done_days = value.parse().unwrap_or(30),
+            "backup_files" => state.back_up_files = value != "false",
             "icon" => state.icon = value.into(),
             _ => {}
         }
@@ -643,4 +671,30 @@ fn main() -> glib::ExitCode {
         None => build(application),
     });
     application.run_with_args::<&str>(&[])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_moves_target_the_top_of_adjacent_lanes_and_stop_at_the_edges() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let project = store.create_project("Keyboard moves".into()).unwrap();
+        let lanes = store.lanes(project.id.clone()).unwrap();
+        for lane in &lanes {
+            store.create_task(lane.id.clone(), "First".into(), false).unwrap();
+            store.create_task(lane.id.clone(), "Second".into(), false).unwrap();
+        }
+        let tasks = store.tasks(project.id).unwrap();
+        let mut state = State { lanes, tasks, ..Default::default() };
+
+        for (i, lane) in state.lanes.iter().enumerate() {
+            let task = state.tasks.iter().find(|task| task.lane_id == lane.id).unwrap();
+            state.selected = Some(task.id.clone());
+            let target = |lane: &Lane| (task.id.clone(), lane.id.clone(), 0);
+            assert_eq!(state.keyboard_move_target(1), state.lanes.get(i + 1).map(target));
+            assert_eq!(state.keyboard_move_target(-1), state.lanes[..i].last().map(target));
+        }
+    }
 }
