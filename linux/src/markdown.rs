@@ -118,10 +118,40 @@ fn inline(line: &[char], from: usize, spans: &mut Vec<Span>) {
                     k + 1
                 })
             }),
+            // A bare web address, as pasted from Nextcloud or a browser.
+            'h' if !word_before && web_at(line, i) => {
+                let end = (i..n).find(|at| line[*at].is_whitespace()).unwrap_or(n);
+                spans.push((i, end, "link"));
+                Some(end)
+            }
             _ => None,
         };
         i = next.unwrap_or(i + 1);
     }
+}
+
+fn web_at(line: &[char], at: usize) -> bool {
+    ["https://", "http://"].iter().any(|p| line[at..].iter().take(p.len()).copied().eq(p.chars()))
+}
+
+/// The web address under `column` of a line: a `[text](url)` link's url, or a bare address. Only
+/// http and https, so a note can't make a click run something on this computer.
+fn url_at(line: &str, column: usize) -> Option<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let spans = line_spans(&chars, &mut false);
+    let (start, end, _) = spans.into_iter().find(|(s, e, tag)| *tag == "link" && (*s..*e).contains(&column))?;
+    let url: String = if chars.get(end..end + 2) == Some(&[']', '(']) {
+        let close = (end + 2..chars.len()).find(|at| chars[*at] == ')')?;
+        chars[end + 2..close].iter().collect()
+    } else {
+        chars[start..end].iter().collect()
+    };
+    let url = url.trim().to_string();
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let uri = glib::Uri::parse(&url, glib::UriFlags::NONE).ok()?;
+    (matches!(uri.scheme().as_str(), "https" | "http") && !uri.host()?.is_empty()).then_some(url)
 }
 
 fn restyle(view: &gtk::TextView, focused: bool) {
@@ -263,12 +293,52 @@ pub fn attach(view: &gtk::TextView) {
         glib::Propagation::Stop
     });
     view.add_controller(keys);
+
+    // Ctrl+click opens a link in the browser; a plain click still just places the caret.
+    let click = gtk::GestureClick::new();
+    click.set_button(gdk::BUTTON_PRIMARY);
+    click.connect_released(|gesture, count, x, y| {
+        if count != 1 || !gesture.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) {
+            return;
+        }
+        let Some(target) = gesture.widget().and_downcast::<gtk::TextView>() else { return };
+        let (bx, by) = target.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some((at, _)) = target.iter_at_position(bx, by) else { return };
+        let buffer = target.buffer();
+        // A URL inside a fenced code block is plain text.
+        if !buffer.tag_table().lookup("link").is_some_and(|tag| at.has_tag(&tag)) {
+            return;
+        }
+        let start = buffer.iter_at_line(at.line()).unwrap_or(at);
+        let mut end = start;
+        end.forward_to_line_end();
+        if let Some(url) = url_at(&buffer.text(&start, &end, true), at.line_offset() as usize) {
+            let window = target.root().and_downcast::<gtk::Window>();
+            gtk::UriLauncher::new(&url).launch(window.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+        }
+    });
+    view.add_controller(click);
+    view.set_tooltip_text(Some("Ctrl+click a link to open it"));
     restyle(view, false);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_under_the_pointer_open_only_web_addresses() {
+        let line = "Drawing: [frame v3](https://cloud.example/f/42) or https://cloud.example/s/abc end";
+        assert_eq!(url_at(line, 12).as_deref(), Some("https://cloud.example/f/42"));
+        assert_eq!(url_at(line, 52).as_deref(), Some("https://cloud.example/s/abc"));
+        assert_eq!(url_at(line, 2), None);
+        assert_eq!(url_at("[run](file:///bin/sh)", 2), None, "no other schemes");
+        assert_eq!(url_at("see https://a.b", 1), None);
+        assert_eq!(url_at("[bad](https://)", 2), None);
+        assert_eq!(url_at("`https://example.org`", 5), None);
+        assert_eq!(url_at("İş [çizim](https://example.org)", 4).as_deref(), Some("https://example.org"));
+        assert!(spans("Paylaşım: https://x.y/s").contains(&(10, 23, "link")));
+    }
 
     fn spans(line: &str) -> Vec<Span> {
         line_spans(&line.chars().collect::<Vec<_>>(), &mut false)
