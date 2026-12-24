@@ -126,6 +126,7 @@ public sealed class Presenter
             }
         }
         else if (WantedKey() == key) ClearModel(key);
+        else if (key.StartsWith("task:", StringComparison.Ordinal)) sheetBaseline = null;
         sheetSession = null;
         shownKey = null;
         shell.Invalidate();
@@ -166,30 +167,13 @@ public sealed class Presenter
         {
             if (e.Key != VirtualKey.Escape) return;
             if (dialog.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > basePopupCount) return;
-            if (dialog.Tag is TaskSheet.SheetSession session)
-            {
-                if (session.NotesLinkOpen())
-                {
-                    e.Handled = true;
-                    session.CancelNotesLink();
-                    return;
-                }
-                if (session.NotesEditing())
-                {
-                    e.Handled = true;
-                    session.EndNotes();
-                    return;
-                }
-            }
-            if (dialog.Tag is TaskSheet.SheetSession dirty && !dirty.IsClean())
-            {
-                e.Handled = true;
-                promptUnsaved = true;
-                dialog.Hide();
-                return;
-            }
             e.Handled = true;
+            if (!TryCloseSheet(dialog)) return;
             dialog.Hide();
+        };
+        dialog.CloseButtonClick += (_, e) =>
+        {
+            if (!TryCloseSheet(dialog)) e.Cancel = true;
         };
 
         PointerEventHandler? backdropHandler = null;
@@ -244,6 +228,28 @@ public sealed class Presenter
             hookedTargets.Clear();
             backdropHandler = null;
         };
+    }
+
+    private bool TryCloseSheet(ContentDialog dialog)
+    {
+        if (dialog.Tag is not TaskSheet.SheetSession session) return true;
+        if (session.NotesLinkOpen())
+        {
+            session.CancelNotesLink();
+            return false;
+        }
+        if (session.NotesEditing())
+        {
+            session.EndNotes();
+            return false;
+        }
+        if (!session.IsClean())
+        {
+            promptUnsaved = true;
+            dialog.Hide();
+            return false;
+        }
+        return true;
     }
 
     private static FrameworkElement? FindNamedDescendant(DependencyObject root, string name)

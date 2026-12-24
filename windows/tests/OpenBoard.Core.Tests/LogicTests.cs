@@ -99,6 +99,17 @@ public class MarkdownTests
         Assert.Contains(result.Spans, span => span.Link == "https://example.com/docs");
         Assert.Equal("attachments/shot.png", result.Lines[^1].ImageSource);
         Assert.Equal("shot", result.Lines[^1].ImageAlt);
+        const string mixed = "- [ ] see ![shot](attachments/shot.png) later\n`![no](attachments/no.png)`";
+        var mixedResult = MarkdownStyler.Style(mixed, null);
+        Assert.Equal(MdSymbol.Unchecked, mixedResult.Lines[0].Symbol);
+        Assert.Null(mixedResult.Lines[0].ImageSource);
+        var mixedImages = MarkdownStyler.Images(mixed, mixedResult.Lines[0].Start, mixedResult.Lines[0].Start + mixedResult.Lines[0].Length);
+        Assert.Equal(("shot", "attachments/shot.png"), (mixedImages[0].Alt, mixedImages[0].Source));
+        Assert.Empty(MarkdownStyler.Images(mixed, mixedResult.Lines[1].Start, mixedResult.Lines[1].Start + mixedResult.Lines[1].Length));
+        const string boxed = "- [x] ![shot](attachments/shot.png)";
+        var boxedResult = MarkdownStyler.Style(boxed, null);
+        Assert.Equal(MdSymbol.Checked, boxedResult.Lines[0].Symbol);
+        Assert.Equal("attachments/shot.png", boxedResult.Lines[0].ImageSource);
         Assert.Equal("## Title", MarkdownStyler.SetHeading("# Title", 2));
         Assert.Equal("Title", MarkdownStyler.SetHeading("## Title", 0));
         Assert.Equal("- item", MarkdownStyler.SetList("1. item", "- "));
