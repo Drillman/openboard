@@ -68,6 +68,15 @@ public sealed class MarkdownEditor
         if (editing) box.Focus(FocusState.Programmatic);
     }
 
+    public void DismissLink()
+    {
+        if (!IsLinkBarOpen) return;
+        HideLinkBar();
+        if (box.FocusState != FocusState.Unfocused) return;
+        editing = false;
+        ShowMode();
+    }
+
     public FrameworkElement DetachToolbar()
     {
         root.Children.Remove(chrome);

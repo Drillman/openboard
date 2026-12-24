@@ -309,7 +309,7 @@ public sealed class TaskPanel
         {
             if (taskId is not null)
             {
-                notes.CancelLink();
+                notes.DismissLink();
                 SaveText();
             }
             root.Visibility = Visibility.Collapsed;
@@ -330,10 +330,10 @@ public sealed class TaskPanel
         lastRenderKey = renderKey;
         if (isNew && taskId is not null)
         {
-            notes.CancelLink();
+            notes.DismissLink();
             SaveText();
         }
-        else if (isNew) notes.CancelLink();
+        else if (isNew) notes.DismissLink();
         taskId = task.Id;
         syncing = true;
         try
