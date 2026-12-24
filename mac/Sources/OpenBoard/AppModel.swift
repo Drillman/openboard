@@ -148,6 +148,9 @@ final class AppModel {
     var moduleFilter: String?
 
     var isSidebarVisible = true
+    var isFullScreen = false
+    /// In full screen, the center line of the traffic lights while the menu bar shows them.
+    var fullScreenLightsY: CGFloat?
 
     // Things that open over the window: the search bar, sheets, popovers, and prompts. Only one is
     // open at a time: opening one closes the rest (see `opened`), so ⌘K over the New work item sheet,
