@@ -1,6 +1,7 @@
 //! Everything that opens over the window: prompts, the work item and project forms, Settings,
 //! the Ctrl K bar, export, and import.
 
+mod connector_settings;
 pub(crate) mod links;
 
 use std::cell::RefCell;
@@ -746,7 +747,7 @@ pub fn palette(app: &A) {
                     ));
                 }
             }
-            let commands: [Command; 10] = [
+            let commands: [Command; 11] = [
                 ("Work item links", "Ctrl L", links::show),
                 ("New work item", "Ctrl N", |a| new_task(a, None)),
                 ("New project", "Ctrl Shift N", |a| edit_project(a, None)),
@@ -755,6 +756,7 @@ pub fn palette(app: &A) {
                 ("Show as List", "", |a| a.set_list(true)),
                 ("Hide or show the sidebar", "Ctrl S", |a| a.toggle_sidebar()),
                 ("Settings", "Ctrl ,", settings),
+                ("Configure connectors…", "", connector_settings::show),
                 ("Export everything…", "Ctrl Shift E", |a| export(a, None)),
                 ("Import…", "Ctrl Shift I", import),
             ];
