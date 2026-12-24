@@ -47,6 +47,7 @@ public sealed class MarkdownEditor
     private string text = "";
     private bool styling;
     private bool editing;
+    private bool composing;
     private Button? linkButton;
     private TextBox? linkUrl;
     private int linkStart;
@@ -126,10 +127,16 @@ public sealed class MarkdownEditor
         Grid.SetRow(body, 1);
         root.Children.Add(body);
         box.Document.UndoLimit = 0;
+        box.TextCompositionStarted += (_, _) => composing = true;
+        box.TextCompositionEnded += (_, _) =>
+        {
+            composing = false;
+            OnTextChanged();
+        };
         box.TextChanged += (_, _) => OnTextChanged();
         box.SelectionChanged += (_, _) =>
         {
-            if (!styling) RestyleIfCaretMoved();
+            if (!styling && !composing) RestyleIfCaretMoved();
         };
         box.GotFocus += (_, _) =>
         {
@@ -140,6 +147,12 @@ public sealed class MarkdownEditor
         {
             if (box.FocusState != FocusState.Unfocused) return;
             if (linkBar.Visibility == Visibility.Visible) return;
+            // Leaving the field ends a composition, sometimes before the box says so: keep its text.
+            if (composing)
+            {
+                composing = false;
+                OnTextChanged();
+            }
             editing = false;
             ShowMode();
             FocusLost?.Invoke();
@@ -166,6 +179,7 @@ public sealed class MarkdownEditor
         {
             var normalized = value ?? "";
             if (normalized == text && (editing || preview.Child is not null)) return;
+            composing = false;
             text = normalized;
             undo.Clear();
             redo.Clear();
@@ -239,7 +253,7 @@ public sealed class MarkdownEditor
 
     private void OnTextChanged()
     {
-        if (styling) return;
+        if (styling || composing) return;
         var current = BoxText();
         if (current == text) return;
         var now = DateTime.UtcNow;
@@ -298,6 +312,7 @@ public sealed class MarkdownEditor
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (composing) return;
         if (e.Key == VirtualKey.Escape && editing)
         {
             if (linkBar.Visibility == Visibility.Visible)
@@ -379,7 +394,7 @@ public sealed class MarkdownEditor
 
     private void Restyle(bool force)
     {
-        if (!force) return;
+        if (!force || composing) return;
         var document = box.Document;
         styling = true;
         try
