@@ -263,7 +263,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
     `create_project_from`; macOS calls it only in seed data).
   - macOS: `set_outside_state`, `disconnect_task`, `outside_link`,
     `connector_state`, `set_connector_state`; `connect_task` only in connector checks.
-  - Windows, not wrapped in C# (10 of the 65 FFI methods): `save_project_settings`
+  - Windows, not wrapped in C# (9 of the 65 FFI methods): `save_project_settings`
     (atomic), `update_task_from`
     (field-level merge; Windows uses full-object `update_task`), `restore_change`, and the
     six outside-link and connector-state methods (`outside_link`, `connect_task`, `set_outside_state`, `disconnect_task`, `connector_state`,
