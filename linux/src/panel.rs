@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use gtk::prelude::*;
 use gtk::{gdk, gio};
 use gtk4 as gtk;
-use openboard_core::{AgentSession, Attachment, Lane, Module, TaskItem, TaskLabel};
+use openboard_core::{AgentSession, Attachment, Lane, Module, OutsideLink, TaskItem, TaskLabel};
 
 use crate::ui::{self, Glyph, Rgb};
 use crate::{A, dialogs};
@@ -40,6 +40,8 @@ pub struct Key {
     /// Local attachments, redrawn in place so adding or removing doesn't disturb unsaved edits.
     attachments: Result<Vec<AttachmentRow>, String>,
     attachments_slot: gtk::Box,
+    links: Vec<OutsideLink>,
+    link_slot: gtk::Box,
 }
 
 /// The Agent row, or nothing when no agent ever held the item.
@@ -430,6 +432,48 @@ fn history_omits_unknown_actors_and_explains_remote_changes() {
     assert_eq!(history_source("", "renumbered"), "renumbered");
 }
 
+fn web_url(url: &str) -> bool {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    gtk::glib::Uri::parse(url, gtk::glib::UriFlags::NONE).is_ok_and(|uri| {
+        matches!(uri.scheme().as_str(), "http" | "https") && uri.host().is_some_and(|host| !host.is_empty())
+    })
+}
+
+#[test]
+fn only_web_connections_can_open() {
+    assert!(web_url("https://example.org/task/3"));
+    assert!(web_url("http://localhost:8080/"));
+    for url in ["", "https://", "file:///etc/passwd", "javascript:alert(1)", "https://a b"] {
+        assert!(!web_url(url));
+    }
+}
+
+fn fill_links(slot: &gtk::Box, links: &[OutsideLink]) {
+    ui::clear(slot);
+    slot.set_visible(!links.is_empty());
+    for link in links {
+        let row = ui::hbox(4);
+        let label = ui::lbl(&format!("{} · {}", link.connector, link.outside_id), "small strong");
+        label.set_hexpand(true);
+        label.set_tooltip_text(Some(&link.outside_id));
+        row.append(&label);
+        let clipboard = slot.clipboard();
+        let id = link.outside_id.clone();
+        row.append(&ui::text_button("Copy ID", "bare", move || clipboard.set_text(&id)));
+        if web_url(&link.url) {
+            let clipboard = slot.clipboard();
+            let url = link.url.clone();
+            row.append(&ui::text_button("Copy URL", "bare", move || clipboard.set_text(&url)));
+            let open = gtk::LinkButton::with_label(&link.url, "Open");
+            open.set_tooltip_text(Some(&link.url));
+            row.append(&open);
+        }
+        slot.append(&row);
+    }
+}
+
 pub fn build(app: &A) {
     let (what, title, notes, agent) = {
         let s = app.st.borrow();
@@ -462,7 +506,7 @@ pub fn build(app: &A) {
     };
 
     let attachments = if what.history { Ok(Vec::new()) } else { load_attachments(app, &what.task.id) };
-
+    let links = app.store.outside_links(Some(what.task.id.clone()), None).unwrap_or_default();
     // The same item with nothing else changed: keep the widgets, so typing and focus survive, and
     // only take in a title or notes that changed elsewhere (an agent) while the field is idle.
     let same = match app.panel_key.borrow().as_ref() {
@@ -481,6 +525,13 @@ pub fn build(app: &A) {
         _ => None,
     };
     if let Some((agent_changed, attachments_changed)) = same {
+        // A connector refresh must not replace an editor with unsaved notes.
+        if let Some(shown) = app.panel_key.borrow_mut().as_mut()
+            && shown.links != links
+        {
+            fill_links(&shown.link_slot, &links);
+            shown.links = links;
+        }
         if let Some(slot) = agent_changed {
             if let Some(shown) = app.panel_key.borrow_mut().as_mut() {
                 shown.agent = agent.clone();
@@ -513,6 +564,7 @@ pub fn build(app: &A) {
     let attachments_slot = ui::vbox(6);
     attachments_slot.add_css_class("ob-attachments");
     attachments_slot.set_margin_top(6);
+    let link_slot = ui::vbox(4);
     body.set_size_request(360, -1);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
@@ -747,6 +799,8 @@ pub fn build(app: &A) {
         ));
         fill_agent(app, &agent_slot, &task);
         body.append(&agent_slot);
+        fill_links(&link_slot, &links);
+        body.append(&link_slot);
 
         setup_attachments_drop(app, &attachments_slot, &id);
         fill_attachments(app, &attachments_slot, &id, &attachments);
@@ -783,6 +837,8 @@ pub fn build(app: &A) {
         agent_slot,
         attachments,
         attachments_slot,
+        links,
+        link_slot,
     }));
 }
 
