@@ -62,6 +62,7 @@ public sealed class ProjectView
     }
 
     private int headerTier;
+    private bool renamingTitle;
 
     public ProjectView(MainWindow shell)
     {
@@ -72,7 +73,7 @@ public sealed class ProjectView
             var tier = HeaderTier(e.NewSize.Width);
             if (tier == headerTier) return;
             headerTier = tier;
-            if (Model.SelectedProject is { } current && openFilter is null) RenderHeader(current);
+            if (Model.SelectedProject is { } current && openFilter is null && !renamingTitle) RenderHeader(current);
         };
         scroll.SizeChanged += (_, e) =>
         {
@@ -113,7 +114,9 @@ public sealed class ProjectView
         var leavingList = showingList && (!isList || !keepScroll);
         if (leavingList) FlushListRenameOnLeave();
         if (!keepScroll) openFilter?.Hide();
-        if (openFilter is null || !keepScroll) RenderHeader(project);
+        if (!keepScroll) renamingTitle = false;
+        // Drawing the header again would drop a name being typed in it.
+        if ((openFilter is null || !keepScroll) && !renamingTitle) RenderHeader(project);
         lastPage = page;
         switch (Model.ProjectTab)
         {
@@ -169,6 +172,32 @@ public sealed class ProjectView
 
     private static int HeaderTier(double width) => width <= 0 ? 0 : width < 480 ? 3 : width < 680 ? 2 : width < 880 ? 1 : 0;
 
+    private TextBox TitleField(Project project)
+    {
+        var box = new TextBox { Text = project.Name, FontSize = 18, FontWeight = FontWeights.SemiBold, MinWidth = 220 }.Id("project-title-field", "Project name");
+        void Finish(bool save)
+        {
+            if (!renamingTitle) return;
+            renamingTitle = false;
+            var name = box.Text.Trim();
+            if (save && name.Length > 0 && name != project.Name) Model.RenameProject(project, name);
+            else if (Model.SelectedProject is { } current) RenderHeader(current);
+        }
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
+            e.Handled = true;
+            Finish(save: e.Key == VirtualKey.Enter);
+        };
+        box.LostFocus += (_, _) => Finish(save: true);
+        box.Loaded += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+        return box;
+    }
+
     private void RenderHeader(Project project)
     {
         header.Children.Clear();
@@ -186,11 +215,26 @@ public sealed class ProjectView
         header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (twoRow) header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var projectTitle = Ui.Text(project.Name, 20, FontWeights.SemiBold).Id("project-title").Margin(0, 0, 8, 0);
-        projectTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        projectTitle.MaxLines = 1;
+        var title = Ui.Text(project.Name, 20, FontWeights.SemiBold).Id("project-title").Margin(0, 0, 8, 0);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.MaxLines = 1;
+        title.DoubleTapped += (_, e) =>
+        {
+            e.Handled = true;
+            renamingTitle = true;
+            RenderHeader(project);
+        };
+        FrameworkElement projectTitle = renamingTitle ? TitleField(project) : title;
+        var icon = new Button
+        {
+            Content = Parts.ProjectIcon(project, 18),
+            Padding = new Thickness(4),
+            Background = Ui.Transparent,
+            BorderBrush = Ui.Transparent,
+        }.Tip("Change icon").Id("project-icon");
+        icon.Click += (_, _) => Model.ChangeIcon(project);
         var crumbs = Ui.Columns("auto,*,auto,auto",
-            Parts.ProjectIcon(project, 18).Margin(0, 0, 8, 0),
+            icon.Margin(-4, 0, 4, 0),
             projectTitle,
             compact ? null : Ui.Icon("", 10, Ui.TextTertiary).Margin(0, 0, 8, 0),
             compact ? null : Ui.Text(tab.Title(), 14, null, Ui.TextSecondary).Id("project-tab-title"));
