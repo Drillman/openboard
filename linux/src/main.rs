@@ -291,7 +291,7 @@ impl App {
             s.solid,
             s.done_days,
             s.back_up_files,
-            s.iconin
+            s.icon
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {

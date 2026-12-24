@@ -27,10 +27,9 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-- **Windows** matches macOS on everyday features but is capped by its bridge:
-  `core/src/ffi.rs` has no connector hub (that is UniFFI-only), so there is no connectors
-  UI and no outside links.
-- **Linux** has a solid core GUI but the longest missing list (no connectors,
+| macOS | 103 | 11 | 12 | 126 |
+| Windows | 87 | 27 | 12 | 126 |
+| Linux | 35 | 49 | 42 | 126 |
 
 Headline gaps:
 
@@ -39,7 +38,10 @@ Headline gaps:
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
   display options (layout, backlog, density, swimlanes, done window, card fields/style)
   are still one global setting; Windows keeps them per project.
-Thanks, @TAnomaly, swimlanes look great! I'll sort out the conflicts and merge. One small follow-up if you're up for it: dropping a card at the bottom of a row moves it to the end of the whole lane, so even a drop in place can reorder the plain board.
+- **Windows** matches macOS on everyday features but is capped by its bridge:
+  `core/src/ffi.rs` has no connector hub (that is UniFFI-only), so there is no connectors
+  UI and no outside links.
+- **Linux** has a solid core GUI but the longest missing list (no connectors,
   links, commits, syntax highlighting, menu bar, settings search, edit sheet, launch
   failure screen). Its single binary delegates all arguments to the core CLI, so it is
   **CLI-complete** despite the GUI gaps.
