@@ -55,6 +55,14 @@ public static class Inspector
 
     public static double Width(double preferred, double available) =>
         Math.Clamp(preferred, MinWidth, Math.Max(MinWidth, available - PageWidth));
+
+    /// The smallest the notes get, one line; longer ones grow with their text.
+    public const double MinNotesHeight = 34;
+
+    /// The height the notes need for the panel's content, <paramref name="content"/> tall with them at
+    /// <paramref name="notes"/>, to reach the bottom of a panel showing <paramref name="shown"/>.
+    public static double NotesHeight(double notes, double content, double shown) =>
+        Math.Max(MinNotesHeight, Math.Floor(notes + shown - content));
 }
 
 public static class Sidebar

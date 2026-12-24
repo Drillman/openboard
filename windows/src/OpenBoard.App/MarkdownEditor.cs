@@ -102,6 +102,9 @@ public sealed class MarkdownEditor
         set => box.PlaceholderText = value;
     }
 
+    /// How tall the text area is now, without the toolbar.
+    public double EditorHeight => body.ActualHeight;
+
     public double MinEditorHeight
     {
         get => box.MinHeight;
