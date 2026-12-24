@@ -709,6 +709,7 @@ public sealed class ProjectView
     {
         var selected = Model.SelectedTaskId == task.Id;
         var chips = Ui.Row(6);
+        if (Model.IsBlocked(task.Id)) chips.Children.Add(Parts.BlockedChip());
         if (Model.ModuleOf(task) is { } module) chips.Children.Add(Parts.ModuleChip(module));
         foreach (var label in Model.LabelsOf(task)) chips.Children.Add(Parts.LabelChip(label));
         if (task.AgentSession.Holds()) chips.Children.Add(Parts.AgentChip(task));
