@@ -27,9 +27,10 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 103 | 11 | 12 | 126 |
-| Windows | 87 | 27 | 12 | 126 |
-| Linux | 33 | 48 | 45 | 126 |
+- **Windows** matches macOS on everyday features but is capped by its bridge:
+  `core/src/ffi.rs` has no connector hub (that is UniFFI-only), so there is no connectors
+  UI and no outside links.
+- **Linux** has a solid core GUI but the longest missing list (no connectors,
 
 Headline gaps:
 
@@ -38,10 +39,7 @@ Headline gaps:
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
   display options (layout, backlog, density, swimlanes, done window, card fields/style)
   are still one global setting; Windows keeps them per project.
-- **Windows** matches macOS on everyday features but is capped by its bridge:
-  `core/src/ffi.rs` has no connector hub (that is UniFFI-only), so there is no connectors
-  UI and no outside links.
-- **Linux** has a solid core GUI but the longest missing list (no swimlanes, connectors,
+Thanks, @TAnomaly, swimlanes look great! I'll sort out the conflicts and merge. One small follow-up if you're up for it: dropping a card at the bottom of a row moves it to the end of the whole lane, so even a drop in place can reorder the plain board.
   links, commits, syntax highlighting, menu bar, settings search, edit sheet, launch
   failure screen). Its single binary delegates all arguments to the core CLI, so it is
   **CLI-complete** despite the GUI gaps.
@@ -94,12 +92,12 @@ Headline gaps:
 | Card density Comfortable/Compact | ✅ | ✅ | ✅ |
 | Click card selects; click title again renames inline | ✅ board; in List, double-click the title renames | ◐ board only; in List, double-click opens the edit sheet | ◐ click selects; no inline rename (panel title only) |
 | Drag card between lanes / reorder in lane | ✅ live lifted overlay, glides into slot | ✅ ghost card, 185ms landing glide | ◐ GTK system drag, snapshot icon, hovered column tinted; no insertion indicator or reflow |
-| Swimlanes None/Module/Priority/Label, collapsible | ✅ (collapse state session-only) | ✅ (collapse state in-memory) | ❌ no swimlanes |
-| Swimlane drag reassigns module/priority/label | ✅ | ◐ reassigns; dropping into another cell of the same lane doesn't reorder | ❌ |
-| Inline new-task field per lane | ◐ top/bottom position setting, stays open after each task; header "+" opens the New Work Item sheet when swimlanes are on | ◐ position setting, stays open after each task; no field with swimlanes on (header "+" does nothing there) | ◐ field always at the column bottom; header "+" only switches insert to top; closes after each task; no setting |
+| Swimlanes None/Module/Priority/Label, collapsible | ✅ (collapse state session-only) | ✅ (collapse state in-memory) | ✅ Display options, collapse state per project for the session |
+| Swimlane drag reassigns module/priority/label | ✅ | ◐ reassigns; dropping into another cell of the same lane doesn't reorder | ✅ atomic lane and row change, including same-lane reorder |
+| Inline new-task field per lane | ◐ top/bottom position setting, stays open after each task; header "+" opens the New Work Item sheet when swimlanes are on | ◐ position setting, stays open after each task; no field with swimlanes on (header "+" does nothing there) | ◐ inline entry at the bottom, closes after each task. With swimlanes, header "+" opens the new work item dialog; no setting |
 | Add lane | ✅ starts In Progress | ✅ starts In Progress | ◐ only from a lane's "…" menu (backlog's included); starts To Do, change via its "Type: …" items |
 | Lane rename / retype (Counts As) / move / delete | ✅ "…" and right-click menus; delete sends tasks to the previous board lane, else next, else Backlog | ✅ same | ◐ "…" menu only (no right-click); delete sends tasks to Backlog |
-| Empty-lane hints | ✅ "Drop tasks here" / "No matching tasks"; "Empty" in swimlane cells | ◐ plain lanes only; swimlane cells are an empty bordered box | ❌ no empty-lane hint (cards + New task row only) |
+| Empty-lane hints | ✅ "Drop tasks here" / "No matching tasks"; "Empty" in swimlane cells | ◐ plain lanes only; swimlane cells are an empty bordered box | ◐ empty swimlane cells only |
 | List layout grouped by lane | ◐ no drag; always shows backlog, ignores swimlanes | ◐ no drag; always shows backlog, ignores swimlanes; all labels shown | ◐ no drag; always shows backlog; opening a row clears active filters |
 | Task context menu (card and row) | ✅ rename, pin, status/priority/type/labels, copy ID, release, archive, delete | ✅ same + Open…, Add Link… | ◐ Move to lane (lands at its end), pin, release, archive, delete; no rename, copy ID, or field pickers |
 | Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ◐ Esc closes the panel; no Delete key |
@@ -147,7 +145,7 @@ Headline gaps:
 | Filters Type/Priority/Labels/Module | ✅ | ✅ | ✅ |
 | Filter state persistence | ◐ session only; cleared on project/Home change and when a task opens from Home, search, or Overview; kept across tabs | ◐ same as macOS | ◐ session only; also cleared on every tab switch and when opening a List/Home row |
 | Active module scope chip with clear | ✅ module chip (no label chip) | ✅ module scope chip | ✅ pill with ✕ clears it (Filters button also tinted) |
-| Display menu: card fields, backlog, density, done window | ✅ | ✅ (+ swimlanes here, not in Settings) | ✅ (+ card glass/solid; no swimlanes anywhere) |
+| Display menu: card fields, backlog, density, done window | ✅ | ✅ (+ swimlanes here, not in Settings) | ✅ (+ card glass/solid and swimlanes) |
 | Board display settings per project | ❌ one global UserDefaults set for every project | ✅ layout, backlog, density, swimlanes, done window, card fields, and card style under `boardPrefs` in `settings.json`; a project with none starts from the previous global value | ❌ one global key=value set for every project |
 | Modules tab: cards, progress, editor | ✅ name + description in one sheet | ✅ name + description in one editor | ◐ create asks name only; description via separate prompt |
 | Archive and unarchive modules | ✅ Archived section on Modules; archived modules and their pins are hidden from the sidebar | ❌ | ❌ |

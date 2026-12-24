@@ -24,7 +24,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use openboard_core::{
-    CoreError, Lane, Module, Pin, PinKind, Priority, Project, ProjectStore, TaskItem, TaskKind, TaskLabel, TaskStatus,
+    CoreError, Lane, Module, Pin, PinKind, Priority, Project, ProjectStore, SwimlaneMove, TaskItem, TaskKind,
+    TaskLabel, TaskStatus,
 };
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -91,6 +92,8 @@ pub struct State {
     /// What cards show: id, priority, due date, labels, module.
     pub show: [bool; 5],
     pub backlog_column: bool,
+    pub swimlanes: usize,
+    pub collapsed_rows: Vec<(String, SwimlaneMove)>,
     pub dense: bool,
     /// Solid cards instead of the default glass ones, which let the theme show through, as on the Mac.
     pub solid: bool,
@@ -275,8 +278,9 @@ impl App {
     pub fn save_settings(&self) {
         let s = self.st.borrow();
         let show: String = s.show.iter().map(|on| if *on { '1' } else { '0' }).collect();
+        let swimlanes = s.swimlanes;
         let text = format!(
-            "project={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nicon={}\n",
+            "swimlanes={swimlanes}\nproject={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nicon={}\n",
             s.pid,
             s.list,
             s.appearance,
@@ -287,7 +291,7 @@ impl App {
             s.solid,
             s.done_days,
             s.back_up_files,
-            s.icon
+            s.iconin
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -467,6 +471,7 @@ fn load_settings(state: &mut State) {
             "accent" => state.accent = value.into(),
             "sidebar" => state.sidebar = value != "false",
             "show" => value.chars().zip(state.show.iter_mut()).for_each(|(c, on)| *on = c != '0'),
+            "swimlanes" => state.swimlanes = value.parse().ok().filter(|n| *n < 4).unwrap_or_default(),
             "backlog" => state.backlog_column = value != "false",
             "dense" => state.dense = value == "true",
             "solid" => state.solid = value == "true",
