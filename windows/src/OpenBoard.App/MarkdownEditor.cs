@@ -137,9 +137,7 @@ public sealed class MarkdownEditor
         chrome.Children.Add(toolbar);
         chrome.Children.Add(linkBar);
         root.Children.Add(chrome);
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var row = 0; row < 3; row++) body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         live.Id("notes-live-preview");
         Grid.SetRow(live, 1);
         body.Children.Add(live);
@@ -250,6 +248,8 @@ public sealed class MarkdownEditor
             return;
         }
         refresh.Stop();
+        // On its own, the editor (or its preview) takes the height it's given, as it did without the check box.
+        body.RowDefinitions[0].Height = Split ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         Grid.SetRow(preview, Split ? 2 : 0);
         ApplyEditorHeights();
         preview.BorderBrush = Split ? Ui.Divider : null;
