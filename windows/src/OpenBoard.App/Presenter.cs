@@ -158,7 +158,6 @@ public sealed class Presenter
     private void AttachDismissHandlers(ContentDialog dialog)
     {
         var basePopupCount = 2;
-        var closing = false;
         dialog.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape) return;
@@ -180,17 +179,20 @@ public sealed class Presenter
             var card = FindNamedDescendant(dialog, "BackgroundElement") ?? (FrameworkElement)dialog;
             var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root);
             basePopupCount = Math.Max(1, popups.Count);
+            ulong decided = 0;
             backdropHandler = (_, e) =>
             {
-                // The same click reaches every element hooked below; the first one decides.
-                if (e.Handled && closing) return;
+                // The same click reaches every element hooked below; the first one decides, so a dialog
+                // that asks before closing asks once.
+                var click = e.GetCurrentPoint(null);
+                if (click.Timestamp == decided) return;
+                decided = click.Timestamp;
                 var menuIsOpen = dialog.XamlRoot is { } xamlRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Count > basePopupCount;
-                var point = e.GetCurrentPoint(null).Position;
+                var point = click.Position;
                 var origin = card.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
                 if (!OutsideClick.Closes(shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick), menuIsOpen,
                     point.X - origin.X, point.Y - origin.Y, card.ActualWidth, card.ActualHeight, dialog.Tag as Func<bool>)) return;
                 if (dialog.Tag is TaskSheet.SheetSession session && !session.IsClean()) promptUnsaved = true;
-                closing = true;
                 e.Handled = true;
                 dialog.Hide();
             };
