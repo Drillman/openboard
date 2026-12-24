@@ -28,7 +28,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 104 | 11 | 12 | 127 |
-| Windows | 93 | 23 | 11 | 127 |
+| Windows | 94 | 22 | 11 | 127 |
 | Linux | 41 | 52 | 34 | 127 |
 
 Headline gaps:
@@ -90,7 +90,7 @@ Headline gaps:
 | Board cards: type/id/title/property chips | ✅ priority, ≤2 labels or "N labels", module, due, agent | ✅ same (priority as an icon in the ID row) + blocked chip | ◐ every label as its own chip (no ≤2 / "N labels" cap); labels and module only on the current project's board; no blocked chip |
 | Priority fades to neutral gray on done items | ❌ stays in priority color (Urgent stays red) | ✅ Urgent badge and signal bars use gray/tertiary on board, list, and Home; green reserved for Done/Improvement | ❌ stays in priority color |
 | Card density Comfortable/Compact | ✅ | ✅ | ✅ |
-| Click card selects; click title again renames inline | ✅ board; in List, double-click the title renames | ◐ board only; in List, double-click opens the edit sheet | ◐ click selects; no inline rename (panel title only) |
+| Click card selects; click title again renames inline | ✅ board; in List, double-click the title renames | ✅ board; in List, double-click the title renames (the rest of the row opens the edit sheet, as Ctrl+O does) | ◐ click selects; no inline rename (panel title only) |
 | Drag card between lanes / reorder in lane | ✅ live lifted overlay, glides into slot | ✅ ghost card, 185ms landing glide | ◐ GTK system drag, snapshot icon, hovered column tinted; no insertion indicator or reflow |
 | Swimlanes None/Module/Priority/Label, collapsible | ✅ (collapse state session-only) | ✅ (collapse state in-memory) | ✅ Display options, collapse state per project for the session |
 | Swimlane drag reassigns module/priority/label | ✅ | ✅ reassigns and reorders relative to visible cards | ✅ atomic lane and row change, including same-lane reorder |
@@ -286,7 +286,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   accepts up to ten characters in the key field. The core enforces five alphanumeric
   characters at most when saving.
 - Board lanes range from 240 to 380 pixels. Titles wrap to four lines. List rows show
-  all labels. Double-click a row to edit the work item. The sheet offers quick dates,
+  all labels. Double-click a row's title to rename it, or the rest of the row to edit the work item. The sheet offers quick dates,
   while the panel has a clear button.
 - Use Ctrl+/ to see shortcuts. The Help menu also links to the agents guide.
   Context menu actions can lack a keyboard shortcut.

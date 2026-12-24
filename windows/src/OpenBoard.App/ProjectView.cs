@@ -705,6 +705,35 @@ public sealed class ProjectView
         return button;
     }
 
+    private TextBox TitleField(TaskItem task)
+    {
+        var box = new TextBox { Text = task.Title, Margin = new Thickness(0, -4, 8, -4) }.Id("row-rename", "Title");
+        var done = false;
+        box.KeyDown += (_, e) =>
+        {
+            if (done || e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
+            done = true;
+            e.Handled = true;
+            if (e.Key == VirtualKey.Enter) Model.RenameTask(task, box.Text);
+            else Model.RenamingTaskId = null;
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (done) return;
+            done = true;
+            Model.RenameTask(task, box.Text);
+        };
+        // The clicks that go to the text aren't clicks on the row.
+        box.Tapped += (_, e) => e.Handled = true;
+        box.DoubleTapped += (_, e) => e.Handled = true;
+        box.Loaded += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+        return box;
+    }
+
     private FrameworkElement WorkItemRow(TaskItem task)
     {
         var selected = Model.SelectedTaskId == task.Id;
@@ -713,11 +742,24 @@ public sealed class ProjectView
         if (Model.ModuleOf(task) is { } module) chips.Children.Add(Parts.ModuleChip(module));
         foreach (var label in Model.LabelsOf(task)) chips.Children.Add(Parts.LabelChip(label));
         if (task.AgentSession.Holds()) chips.Children.Add(Parts.AgentChip(task));
+        FrameworkElement title;
+        if (Model.ProjectTab == ProjectTab.WorkItems && Model.RenamingTaskId == task.Id) title = TitleField(task);
+        else
+        {
+            title = Ui.Text(task.Title, 14, null, task.Status == TaskStatus.Done ? Ui.TextSecondary : Ui.TextPrimary);
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+            title.DoubleTapped += (_, e) =>
+            {
+                if (Model.ProjectTab != ProjectTab.WorkItems) return;
+                e.Handled = true;
+                Model.RenamingTaskId = task.Id;
+            };
+        }
         var grid = Ui.Columns("auto,auto,auto,*,auto,auto",
             Parts.PriorityIcon(task.Priority, 14, task.Status == TaskStatus.Done).Width(18).Margin(0, 0, 8, 0),
             Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
             Ui.Text(Model.Identifier(task), 12, FontWeights.Medium, Ui.TextSecondary).Width(64),
-            Ui.Row(8, Parts.StatusIcon(task.Status), Ui.Text(task.Title, 14, null, task.Status == TaskStatus.Done ? Ui.TextSecondary : Ui.TextPrimary)),
+            Ui.Columns("auto,*", Parts.StatusIcon(task.Status).Margin(0, 0, 8, 0), title),
             chips,
             task.DueDate is { } due ? Parts.DueChip(due, task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null);
         var row = new Border
