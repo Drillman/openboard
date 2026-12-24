@@ -796,6 +796,7 @@ public sealed class BoardView
                                 BorderThickness = new Thickness(1),
                                 Opacity = 0.55,
                                 Tag = "empty",
+                                Child = Ui.Text("Empty", 12, null, Ui.TextSecondary).Center(),
                             });
                         }
                         cell = new Border
