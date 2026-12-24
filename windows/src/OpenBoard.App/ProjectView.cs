@@ -63,6 +63,7 @@ public sealed class ProjectView
 
     private int headerTier;
     private bool renamingTitle;
+    private Action? commitRename;
 
     public ProjectView(MainWindow shell)
     {
@@ -114,7 +115,7 @@ public sealed class ProjectView
         var leavingList = showingList && (!isList || !keepScroll);
         if (leavingList) FlushListRenameOnLeave();
         if (!keepScroll) openFilter?.Hide();
-        if (!keepScroll) renamingTitle = false;
+        if (!keepScroll) commitRename?.Invoke();
         // Drawing the header again would drop a name being typed in it.
         if ((openFilter is null || !keepScroll) && !renamingTitle) RenderHeader(project);
         lastPage = page;
@@ -175,21 +176,23 @@ public sealed class ProjectView
     private TextBox TitleField(Project project)
     {
         var box = new TextBox { Text = project.Name, FontSize = 18, FontWeight = FontWeights.SemiBold, MinWidth = 220 }.Id("project-title-field", "Project name");
-        void Finish(bool save)
+        void Finish(bool save, bool redraw)
         {
             if (!renamingTitle) return;
             renamingTitle = false;
+            commitRename = null;
             var name = box.Text.Trim();
             if (save && name.Length > 0 && name != project.Name) Model.RenameProject(project, name);
-            else if (Model.SelectedProject is { } current) RenderHeader(current);
+            else if (redraw && Model.SelectedProject is { } current) RenderHeader(current);
         }
+        commitRename = () => Finish(save: true, redraw: false);
         box.KeyDown += (_, e) =>
         {
             if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
             e.Handled = true;
-            Finish(save: e.Key == VirtualKey.Enter);
+            Finish(save: e.Key == VirtualKey.Enter, redraw: true);
         };
-        box.LostFocus += (_, _) => Finish(save: true);
+        box.LostFocus += (_, _) => Finish(save: true, redraw: true);
         box.Loaded += (_, _) =>
         {
             box.Focus(FocusState.Programmatic);
