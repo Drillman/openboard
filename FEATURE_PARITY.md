@@ -28,7 +28,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 100 | 13 | 12 | 125 |
-| Windows | 80 | 27 | 18 | 125 |
+| Windows | 83 | 27 | 15 | 125 |
 | Linux | 30 | 48 | 47 | 125 |
 
 Headline gaps:
@@ -38,12 +38,9 @@ Headline gaps:
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
   display options (layout, backlog, density, swimlanes, done window, card fields/style)
   are still one global setting; Windows keeps them per project.
-- **Windows** matches macOS on everyday features but is capped by its bridge and wrapper:
-  `core/src/ffi.rs` has no `project_repository`, `set_project_repository`,
-  `commit_details`, or `resolve_commit`, and no connector hub (that is UniFFI-only); the
-  C# wrapper (`ProjectStore.cs`) skips 10 more dispatched methods (including
-  `save_project_settings`, the only FFI path that can set a repository) — so no connectors
-  UI, no outside links, no commit/repository UI, no history restore in the GUI.
+- **Windows** matches macOS on everyday features but is capped by its bridge:
+  `core/src/ffi.rs` has no connector hub (that is UniFFI-only), so there is no connectors
+  UI and no outside links.
 - **Linux** has a solid core GUI but the longest missing list (no swimlanes, connectors,
   links, commits, syntax highlighting, menu bar, settings search, edit sheet, launch
   failure screen). Its single binary delegates all arguments to the core CLI, so it is
@@ -82,7 +79,7 @@ Headline gaps:
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
 | Delete project with confirmation | ✅ cascading-delete warning | ✅ | ✅ |
 | Project Settings | ◐ name/key/notes/repo/icon/label renames/new label atomic on Save; label color and delete write immediately | ◐ labels write immediately; refused key does not roll them back | ◐ name/key/icon/theme only; no notes, repo, or label editing |
-| Git repository linking in GUI | ✅ path field + folder chooser | ❌ CLI (`repository` command); FFI could set it via `save_project_settings`, unwrapped in C# | ❌ CLI |
+| Git repository linking in GUI | ✅ path field + folder chooser | ✅ Git Repository… in the project menu, path field | ❌ CLI |
 | Project color as its own picker | ❌ color token assigned by rotation at creation, never editable; theme colors are separate | ◐ theme's first color becomes the project color | ❌ color token assigned by rotation at creation, never editable; theme colors are separate |
 | Project icon picker (emoji + symbols + clear) | ◐ search in emoji tab only; 111 SF Symbols (mostly filled) | ◐ search in both tabs; 19 symbols drawn from vector paths, rest mapped to Segoe glyphs (some shared) | ◐ search in emoji tab only; 111 symbols redrawn from Phosphor paths |
 | Tabs Overview/Board/Modules/Labels with shortcuts | ✅ ⌘1–4 | ✅ Ctrl+1–4 | ◐ tabs exist, no shortcuts |
@@ -179,8 +176,8 @@ Headline gaps:
 | Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ❌ | ❌ CLI (`connections`) |
 | Outside links create/disconnect in GUI | ❌ CLI/connector only | ❌ CLI only | ❌ CLI only |
 | File attachments on work items | ✅ GlassGroup section, drag & drop, NSOpenPanel multi-select, QuickLook thumbnails, Open, Show in Finder, Remove, missing-file state, ⇧⌘A, clipboard image paste | ✅ Picker, drag & drop, thumbnails, open, reveal in Explorer, remove, and missing-file state in TaskPanel | ✅ FileDialog multi-select, DropTarget, gdk_pixbuf thumbnails, gio open, FileManager1 reveal (w/ parent-dir fallback), confirm-gated remove, missing-file state |
-| Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ❌ C# model drops the fields; stored commits silently preserved | ❌ GUI; values preserved untouched through edits / CLI |
-| Commit details (full `git show`, open on GitHub/GitNav) | ✅ local sheet + external destinations (setting), Open Commit ⌥⌘O | ❌ | ❌ |
+| Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ✅ link, change, unlink, and copy full hash in the task panel | ❌ GUI; values preserved untouched through edits / CLI |
+| Commit details (full `git show`, open on GitHub/GitNav) | ✅ local sheet + external destinations (setting), Open Commit ⌥⌘O | ✅ dialog with the full text, open on GitHub | ❌ |
 | History tab per task | ✅ actor + sync outcome (applied/older/refused) | ✅ actor + relative time | ◐ field, values, timestamp; no actor, no outcome |
 | Restore a single history change in GUI | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ❌ CLI (`restore-change`) |
 | Archive/restore task + archived-items view | ✅ sheet per project | ✅ dialog per project | ✅ page per project (rows cannot be opened) |
@@ -267,7 +264,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   - macOS: `set_outside_state`, `disconnect_task`, `outside_link`,
     `connector_state`, `set_connector_state`; `connect_task` only in connector checks.
   - Windows, not wrapped in C# (10 of the 65 FFI methods): `save_project_settings`
-    (atomic; also the only FFI path that can set a repository), `update_task_from`
+    (atomic), `update_task_from`
     (field-level merge; Windows uses full-object `update_task`), `restore_change`, and the
     seven outside-link and connector-state methods (`outside_links`, `outside_link`,
     `connect_task`, `set_outside_state`, `disconnect_task`, `connector_state`,
@@ -275,12 +272,8 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   - Linux: item links (incl. `blocked_task_ids`), outside links and connector state, cycles,
     `create_project`, `update_task_from`, `restore_change`,
     `save_project_settings`, `suggest_project_key`, `rename_project`, repository and commit.
-- **FFI gaps:** the dispatch lacks `project_repository`, `set_project_repository`,
-  `commit_details`, and `resolve_commit`, and the connector hub (`connector/app.rs`) is
-  UniFFI-only. Windows could set a repository through `save_project_settings` and set or
-  clear a commit id through `update_task` (C# `TaskItem` lacks the field; an omitted
-  `commit_id` keeps the stored one, so Windows edits never drop a commit), but reading the
-  repository path, commit details, and connectors need an ABI addition.
+- **FFI gaps:** the dispatch lacks `resolve_commit` (`set_task_commit` resolves on save), and the
+  connector hub (`connector/app.rs`) is UniFFI-only.
 
 ## Appendix B — Windows implementation and checks
 
