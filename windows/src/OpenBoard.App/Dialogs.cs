@@ -89,6 +89,7 @@ public static class Dialogs
         }
 
         // Drop a project on another to take its place, as in the sidebar's bottom bar.
+        string? draggingProjectId = null;
         void AllowReorder(FrameworkElement row, string projectId, int position)
         {
             const string prefix = "project:";
@@ -96,22 +97,41 @@ public static class Dialogs
             row.AllowDrop = true;
             row.DragStarting += (_, e) =>
             {
+                draggingProjectId = projectId;
                 e.Data.SetText(prefix + projectId);
                 e.Data.RequestedOperation = DataPackageOperation.Move;
             };
+            row.DropCompleted += (_, _) => draggingProjectId = null;
             row.DragOver += (_, e) =>
             {
-                e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.Text) ? DataPackageOperation.Move : DataPackageOperation.None;
-                row.Opacity = 0.6;
+                var accept = draggingProjectId is not null
+                    && draggingProjectId != projectId
+                    && e.DataView.Contains(StandardDataFormats.Text);
+                e.AcceptedOperation = accept ? DataPackageOperation.Move : DataPackageOperation.None;
+                row.Opacity = accept ? 0.6 : 1;
             };
             row.DragLeave += (_, _) => row.Opacity = 1;
             row.Drop += async (_, e) =>
             {
                 row.Opacity = 1;
-                var text = await e.DataView.GetTextAsync();
-                if (!text.StartsWith(prefix, StringComparison.Ordinal) || text[prefix.Length..] == projectId) return;
-                model.MoveProject(text[prefix.Length..], position);
-                Render();
+                if (draggingProjectId is null || !e.DataView.Contains(StandardDataFormats.Text)) return;
+                var deferral = e.GetDeferral();
+                try
+                {
+                    var text = await e.DataView.GetTextAsync();
+                    if (!text.StartsWith(prefix, StringComparison.Ordinal) || text[prefix.Length..] == projectId) return;
+                    model.MoveProject(text[prefix.Length..], position);
+                    Render();
+                }
+                catch
+                {
+                    // Ignore cancelled or foreign drag payloads.
+                }
+                finally
+                {
+                    draggingProjectId = null;
+                    deferral.Complete();
+                }
             };
         }
 
