@@ -95,6 +95,8 @@ pub struct State {
     pub solid: bool,
     /// Done lanes show items finished in this many days; 0 shows all.
     pub done_days: i64,
+    /// Backups keep a copy of the attached files too.
+    pub back_up_files: bool,
     /// The app icon chosen in Settings, like `columns-dark`.
     pub icon: String,
     /// The window is narrow (half a screen in a tiling layout): less sits side by side.
@@ -271,8 +273,18 @@ impl App {
         let s = self.st.borrow();
         let show: String = s.show.iter().map(|on| if *on { '1' } else { '0' }).collect();
         let text = format!(
-            "project={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nicon={}\n",
-            s.pid, s.list, s.appearance, s.accent, s.sidebar, s.backlog_column, s.dense, s.solid, s.done_days, s.icon
+            "project={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nicon={}\n",
+            s.pid,
+            s.list,
+            s.appearance,
+            s.accent,
+            s.sidebar,
+            s.backlog_column,
+            s.dense,
+            s.solid,
+            s.done_days,
+            s.back_up_files,
+            s.icon
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -397,7 +409,8 @@ impl App {
         Path::new(&self.store_path).parent().unwrap_or(Path::new(".")).join("Backups")
     }
 
-    /// Writes a JSON export to `Backups/OpenBoard <today> <tag>.json`; false when it couldn't.
+    /// Writes a JSON export to `Backups/OpenBoard <today> <tag>.json`; false when it couldn't. The
+    /// attached files follow on a thread of their own: the first time there may be gigabytes to copy.
     pub fn write_backup(&self, tag: &str) -> bool {
         let folder = self.backups();
         let name = format!("OpenBoard {} {tag}", ui::today());
@@ -406,8 +419,15 @@ impl App {
             && std::fs::write(folder.join(format!("{}.json", name.trim_end())), json).is_ok();
         if !written {
             eprintln!("openboard: backup to {} failed", folder.display());
+            return false;
         }
-        written
+        let (store, copying) = (self.store.clone(), self.st.borrow().back_up_files);
+        std::thread::spawn(move || {
+            if let Err(error) = store.back_up_attachments(copying) {
+                eprintln!("openboard: some attachments weren't backed up: {error}");
+            }
+        });
+        true
     }
 
     /// A JSON export next to the data file once a day, the newest 14 kept, as the Mac app does.
@@ -433,6 +453,7 @@ fn load_settings(state: &mut State) {
     state.show = [true; 5];
     state.backlog_column = true;
     state.done_days = 30;
+    state.back_up_files = true;
     let Ok(text) = std::fs::read_to_string(settings_path()) else { return };
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else { continue };
@@ -447,6 +468,7 @@ fn load_settings(state: &mut State) {
             "dense" => state.dense = value == "true",
             "solid" => state.solid = value == "true",
             "done" => state.done_days = value.parse().unwrap_or(30),
+            "backup_files" => state.back_up_files = value != "false",
             "icon" => state.icon = value.into(),
             _ => {}
         }

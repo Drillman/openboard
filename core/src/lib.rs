@@ -19,6 +19,7 @@ mod search;
 mod store;
 mod transfer;
 
+pub use attachments::AttachmentCopies;
 pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};
 pub use model::{

@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (125 feature rows; a cell's first
+Counts generated mechanically from the tables below (126 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 100 | 13 | 12 | 125 |
-| Windows | 83 | 27 | 15 | 125 |
-| Linux | 30 | 48 | 47 | 125 |
+| macOS | 101 | 13 | 12 | 126 |
+| Windows | 87 | 27 | 12 | 126 |
+| Linux | 31 | 48 | 47 | 126 |
 
 Headline gaps:
 
@@ -209,6 +209,7 @@ Headline gaps:
 | Import with Merge / Replace All | ✅ mode alert, summary alert | ✅ mode dialog, summary dialog | ✅ confirm dialog (merge default); Replace writes a safety backup first; summary in a generic message dialog |
 | Import older export versions (v1–13) | ✅ same core importer | ✅ | ✅ |
 | Automatic daily backup, keep newest 14, Back Up Now | ✅ launch check + Data pane | ✅ hourly timer + Data pane button | ◐ startup/hourly check, keeps 14 (pre-import backups count, and one skips that day's automatic backup); no Back Up Now, no on/off setting |
+| Attached files in backups, brought back on import | ✅ setting in Data pane, on by default; summary alert counts missing files | ✅ setting in Data pane, on by default; summary dialog counts missing files | ✅ checkbox in Settings, on by default; summary counts missing files |
 | Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ❌ store path shown, no open action |
 
 ## 11. Connectors

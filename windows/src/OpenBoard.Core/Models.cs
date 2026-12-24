@@ -215,6 +215,13 @@ public sealed record SearchResults
     public List<Module> Modules { get; set; } = new();
 }
 
+/// What backing up or restoring attachment files did; Missing are files found nowhere.
+public sealed record AttachmentCopies
+{
+    public uint Copied { get; set; }
+    public uint Missing { get; set; }
+}
+
 public sealed record ImportSummary
 {
     public uint Projects { get; set; }

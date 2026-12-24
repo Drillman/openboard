@@ -1578,11 +1578,16 @@ fn import_data(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let replace = args.0.get("replace").and_then(Value::as_bool).unwrap_or(false);
     let mode = if replace { ImportMode::Replace } else { ImportMode::Merge };
     let summary = store.import_json(json, mode)?;
+    let files = store.restore_attachments(file.clone()).map_err(|error| CoreError::Storage {
+        message: format!("The items were imported, but some attached files couldn't be brought back: {error}"),
+    })?;
     Ok(json!({
         "imported": file,
         "mode": if replace { "replace" } else { "merge" },
         "projects": summary.projects,
         "tasks": summary.tasks,
+        "attachments_restored": files.copied,
+        "attachments_missing": files.missing,
     }))
 }
 

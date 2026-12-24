@@ -52,6 +52,11 @@ enum SnapshotRunner {
             NSApp.terminate(nil)
             return
         }
+        if ProcessInfo.processInfo.environment["APP_SNAPSHOT_TIP"] == "1" {
+            await openSettings()
+            await checkInfoTip(model: model, window: window, output: output)
+            exit(failures == 0 ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["APP_SNAPSHOT_ATTACHMENTS"] == "1" {
             await captureAttachments(model: model, window: window, output: output)
             NSApp.terminate(nil)
@@ -138,12 +143,9 @@ enum SnapshotRunner {
             await checkLabelSettings(model: model, window: window, output: output)
         }
 
+        await checkBackups(model: model)
         await checkSettingsSearch(model: model, window: window, output: output)
-        let settingsItem = NSApp.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "," }
-        if let settingsItem, let action = settingsItem.action {
-            NSApp.sendAction(action, to: settingsItem.target, from: settingsItem)
-        }
-        try? await Task.sleep(for: .milliseconds(900))
+        await openSettings()
         if let settings = NSApp.windows.first(where: { $0 !== window && $0.isVisible && $0.canBecomeKey }) {
             for (mode, appearance) in modes {
                 NSApp.appearance = NSAppearance(named: appearance)
@@ -159,12 +161,21 @@ enum SnapshotRunner {
                     capture(settings, to: output.appending(path: "settings-connector-inbox-\(mode).png"))
                 }
             }
+            await checkInfoTip(model: model, window: window, output: output)
             await checkSettingsWindowSearch(model: model, settings: settings, output: output)
         } else {
             log("SNAPSHOT no settings window")
         }
         log("SNAPSHOT done \(output.path)")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    private static func openSettings() async {
+        let settingsItem = NSApp.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "," }
+        if let settingsItem, let action = settingsItem.action {
+            NSApp.sendAction(action, to: settingsItem.target, from: settingsItem)
+        }
+        try? await Task.sleep(for: .milliseconds(900))
     }
 
     /// Settings > Appearance > Interface style: the pages drawn Solid, which must leave no Liquid Glass
@@ -510,7 +521,7 @@ enum SnapshotRunner {
         return rect
     }
 
-    private static func check(_ passed: Bool, _ line: String) {
+    static func check(_ passed: Bool, _ line: String) {
         if passed { log(line) } else { fail(line) }
     }
 

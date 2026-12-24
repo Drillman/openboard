@@ -122,6 +122,9 @@ public sealed class ProjectStore : IDisposable
     public string ExportJson() => Call<string>("export_json", null);
     public string ExportProjectJson(string projectId) => Call<string>("export_project_json", new { project_id = projectId });
     public ImportSummary ImportJson(string json, ImportMode mode) => Call<ImportSummary>("import_json", new { json, mode });
+    public AttachmentCopies BackUpAttachments(bool copying) => Call<AttachmentCopies>("back_up_attachments", new { copying });
+    public AttachmentCopies RestoreAttachments(string importedFile) =>
+        Call<AttachmentCopies>("restore_attachments", new { imported_file = importedFile });
 
 
     private static uint Index(int value) => (uint)Math.Max(0, value);

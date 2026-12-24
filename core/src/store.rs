@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rusqlite::{Connection, TransactionBehavior};
 use serde_json::json;
 
-use crate::attachments;
+use crate::attachments::{self, AttachmentCopies};
 use crate::db;
 use crate::error::CoreError;
 use crate::model::{
@@ -1259,8 +1259,36 @@ impl ProjectStore {
         transfer::import(&mut self.connection(), &json, mode)
     }
 
+    /// The files of the JSON backups in `Backups` beside the store: copies every attachment to
+    /// `Backups/attachments/`, once each for all of them, and drops the copies that no backup lists
+    /// any more. Call it after writing a backup; without `copying` (the setting is off) it only drops.
+    pub fn back_up_attachments(&self, copying: bool) -> Result<AttachmentCopies, CoreError> {
+        let Some(dir) = self.attachments_dir.clone() else { return Ok(AttachmentCopies::default()) };
+        let backups = attachments::backups_dir(&dir);
+        let keys = self.attachment_keys()?;
+        let copied = if copying {
+            attachments::copy_missing(&keys, &[dir], &backups.join("attachments"))
+        } else {
+            Ok(AttachmentCopies::default())
+        };
+        attachments::prune_backup(&backups, &keys.into_iter().collect())?;
+        copied
+    }
+
+    /// After an import: brings back the attachment files the store lacks, from `attachments/` beside
+    /// the imported file or from this store's own backups.
+    pub fn restore_attachments(&self, imported_file: String) -> Result<AttachmentCopies, CoreError> {
+        let Some(dir) = &self.attachments_dir else { return Ok(AttachmentCopies::default()) };
+        let sources = [
+            Path::new(&imported_file).with_file_name("attachments"),
+            attachments::backups_dir(dir).join("attachments"),
+        ];
+        attachments::copy_missing(&self.attachment_keys()?, &sources, dir)
+    }
+
     /// Exports the entire store plus present attachment files into a new directory bundle
-    /// (`data.json` + `attachments/`). Daily JSON backups (`export_json`) stay metadata-only.
+    /// (`data.json` + `attachments/`). Daily JSON backups (`export_json`) list attachments only; their
+    /// files go through `back_up_attachments`.
     pub fn export_bundle(&self, destination: String) -> Result<BundleSummary, CoreError> {
         let (json, attachments, projects, tasks) = transfer::export_snapshot(&self.connection(), None)?;
         transfer::write_bundle(
@@ -1361,6 +1389,11 @@ impl ProjectStore {
         }
         tx.commit()?;
         Ok(saved)
+    }
+
+    /// The file name of every attachment, archived items' too.
+    fn attachment_keys(&self) -> Result<Vec<String>, CoreError> {
+        Ok(db::attachments(&self.connection(), None)?.into_iter().map(|attachment| attachment.storage_key).collect())
     }
 
     /// The newest change feed number, 0 when there is none.

@@ -554,6 +554,7 @@ foreach ($theme in @('light', 'dark')) {
             Shot 'settings-search'
             Invoke-Ui 'settings-result-automaticBackups'
             Wait 'setting-backups'
+            Wait 'setting-backup-attachments'
             Invoke-Ui 'settings-tab-general'
         } finally {
             $script:appId = $script:main

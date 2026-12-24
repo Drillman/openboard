@@ -1415,4 +1415,12 @@ public sealed class AppModel : INotifyPropertyChanged
         Reload();
         return summary;
     }
+
+    /// After an import: the attached files the store lacks, from beside the file or from the backups.
+    public AttachmentCopies? RestoreAttachments(string importedFile)
+    {
+        var copies = Attempt(() => Store.RestoreAttachments(importedFile));
+        ReloadTasks();
+        return copies;
+    }
 }

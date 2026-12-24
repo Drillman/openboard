@@ -296,6 +296,8 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "export_json" => to_json(store.export_json()),
         "export_project_json" => to_json(store.export_project_json(a.get("project_id")?)),
         "import_json" => to_json(store.import_json(a.get("json")?, a.get::<ImportMode>("mode")?)),
+        "back_up_attachments" => to_json(store.back_up_attachments(a.get("copying")?)),
+        "restore_attachments" => to_json(store.restore_attachments(a.get("imported_file")?)),
         "export_bundle" => to_json(store.export_bundle(a.get("destination")?)),
         "export_project_bundle" => to_json(store.export_project_bundle(a.get("project_id")?, a.get("destination")?)),
         "import_bundle" => to_json(store.import_bundle(a.get("source")?, a.get::<ImportMode>("mode")?)),
@@ -685,6 +687,13 @@ mod tests {
         assert_eq!(imported["attachments_copied"], 1);
         let dst_path = ok(call(&dst, "attachment_path", &json!({ "id": readded["id"] })));
         assert_eq!(std::fs::read(dst_path.as_str().unwrap()).unwrap(), b"hello");
+
+        let backed_up = ok(call(&dst, "back_up_attachments", &json!({ "copying": true })));
+        assert_eq!(backed_up, json!({ "copied": 1, "missing": 0 }));
+        std::fs::remove_file(dst_path.as_str().unwrap()).unwrap();
+        let file = root.join("export.json").to_string_lossy().into_owned();
+        let restored = ok(call(&dst, "restore_attachments", &json!({ "imported_file": file })));
+        assert_eq!(restored, json!({ "copied": 1, "missing": 0 }));
 
         drop(dst);
         drop(store);

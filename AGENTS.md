@@ -76,7 +76,9 @@ openboard delete WEB-12 --yes                       delete for good (no undo); p
 openboard export [FILE] [--project WEB]             all data, or one project, as an export file
                                                     (printed when there is no FILE)
 openboard import FILE [--replace --yes]             add an export file's items (same ids are
-                                                    overwritten); --replace deletes everything first
+                                                    overwritten); --replace deletes everything first;
+                                                    attached files come back from `attachments/`
+                                                    beside FILE or from the app's backups
 openboard import-file WEB export.csv                import Jira CSV, Linear CSV, or GitHub gh JSON offline
 openboard changes [--since SEQ] [--follow] [--skip-device ID] [--connector NAME]
                                                     every change after SEQ, one JSON line each
@@ -227,7 +229,7 @@ The macOS, Windows, and Linux apps share a Rust core and SQLite file format.
 
 - New fields get a migration appended to `MIGRATIONS` in `db.rs` with a default value, so existing data keeps loading. Bump the export `VERSION` in `transfer.rs` when the file shape changes, and keep importing older versions.
 - System controls and colors only; the accent is the system accent. SF Symbols for icons inside the app, never in the app icon. `ContentUnavailableView` for empty states.
-- Every action has a menu item and a keyboard shortcut (`AppCommands.swift`). ⌘S is our own Hide Sidebar item (no `SidebarCommands()`: there is no split view). SwiftUI re-reads `Commands` only when AppKit updates the menus (before a real key press or when a menu opens); `mac/tools/snap.sh` presses shortcuts through the menu after forcing that update and logs `SHORTCUT`, `SEARCH`, `NEWPROJECT`, `PROJECTMENU`, `PROJECTLIST`, `PINS`, `COMMAND`, `RENAME`, `HISTORY`, `MODAL`, `CREATE`, `MARKDOWN`, `EDIT`, `NOTESFIT`, `MOUSE`, and `LABELS` lines to check; a `FAIL` line makes the run exit with status 1.
+- Every action has a menu item and a keyboard shortcut (`AppCommands.swift`). ⌘S is our own Hide Sidebar item (no `SidebarCommands()`: there is no split view). SwiftUI re-reads `Commands` only when AppKit updates the menus (before a real key press or when a menu opens); `mac/tools/snap.sh` presses shortcuts through the menu after forcing that update and logs `SHORTCUT`, `SEARCH`, `NEWPROJECT`, `PROJECTMENU`, `PROJECTLIST`, `PINS`, `COMMAND`, `RENAME`, `HISTORY`, `MODAL`, `CREATE`, `MARKDOWN`, `EDIT`, `NOTESFIT`, `MOUSE`, `LABELS`, `BACKUP`, and `TIP` lines to check; a `FAIL` line makes the run exit with status 1.
 - One thing open over the window at a time: the search bar, every sheet, the theme and icon popovers, and the prompts are model state whose `didSet` calls `opened(_:)` (`AppModel.swift`), which closes the rest. A new one of these gets a `Presentation` case there. `MODAL` lines show ⌘K, ⌘N, and ⌥⌘P swapping, sheets included.
 - Avoid `⌘⌫` and other text-editing shortcuts for destructive menu items: they fire while typing in a field.
 - `FEATURE_PARITY.md` is the feature matrix of the three apps (✅ done, ◐ partly done, with what differs or is missing in the cell, ❌ missing, `CLI` when only the command has it). When you add, finish, or remove a feature in any app, update its cell in the same change: ✅ when it matches the others, ◐ with the gap named when part of it is there. Add a row for a new feature, with every platform's cell filled in, then recount the Summary table (a cell's first symbol decides it) and fix "Headline gaps" and Appendix A if the change touches them. Judge the GUI: a call the bridge offers but no screen uses is still ❌.

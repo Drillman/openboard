@@ -164,6 +164,9 @@ extension SettingEntry {
     static let automaticBackups = SettingEntry(
         id: SettingKey.automaticBackups, pane: .data, title: "Back up automatically every day",
         keywords: "backup daily")
+    static let backUpAttachments = SettingEntry(
+        id: SettingKey.backUpAttachments, pane: .data, title: "Include attachments in backups",
+        keywords: "attached files images copy restore")
     static let lastBackup = SettingEntry(
         id: SettingKey.lastBackupAt, pane: .data, title: "Last backup",
         keywords: "back up now backups show restore")
@@ -196,7 +199,7 @@ extension SettingEntry {
         appearance, accent, interfaceStyle, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
-        dataFile, automaticBackups, lastBackup, transfer,
+        dataFile, automaticBackups, backUpAttachments, lastBackup, transfer,
         appIconLook, appIcon,
     ]
 }
