@@ -629,7 +629,7 @@ pub fn build(app: &A) {
 
     let notes_view = gtk::TextView::new();
     notes_view.buffer().set_text(&notes);
-    crate::markdown::attach(&notes_view);
+    let copy_code = crate::markdown::attach(&notes_view);
 
     if what.history {
         let list = ui::vbox(10);
@@ -808,7 +808,11 @@ pub fn build(app: &A) {
 
         let notes_title = ui::lbl("Notes", "strong small");
         notes_title.set_margin_top(8);
-        body.append(&notes_title);
+        let heading = ui::hbox(6);
+        heading.append(&notes_title);
+        heading.append(&ui::spacer());
+        heading.append(&copy_code);
+        body.append(&heading);
         notes_view.set_wrap_mode(gtk::WrapMode::WordChar);
         notes_view.add_css_class("ob-plain");
         notes_view.add_css_class("ob-notes");
