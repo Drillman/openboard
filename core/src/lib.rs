@@ -24,7 +24,7 @@ pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};
 pub use model::{
     AgentSession, Attachment, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, Pin, PinKind, Priority,
-    Project, SwimlaneMove, TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,ain
+    Project, SwimlaneMove, TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,
 };
 pub use search::SearchResults;
 pub use store::ProjectStore;
