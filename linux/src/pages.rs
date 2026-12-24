@@ -168,6 +168,11 @@ fn chips(s: &State, task: &TaskItem) -> Vec<(gtk::Box, i32)> {
         let class = if is_overdue(task, &ui::today()) { "overdue" } else { "" };
         chips.push(ui::chip(Some(ui::glyph(Glyph::Icon("calendar"), 12)), &ui::due_text(due), class));
     }
+    if s.blocked.contains(&task.id) {
+        let (chip, width) = ui::chip(Some(ui::glyph(Glyph::Icon("alert"), 12)), "Blocked", "blocked");
+        chip.set_tooltip_text(Some("Waiting for an unfinished work item"));
+        chips.push((chip, width));
+    }
     if task.agent_session.holds() {
         let blocked = task.agent_session == AgentSession::Blocked;
         let icon = if blocked { "alert" } else { "spark" };
