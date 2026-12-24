@@ -145,14 +145,14 @@ public sealed class MarkdownEditor
         };
         box.LostFocus += (_, _) =>
         {
-            if (box.FocusState != FocusState.Unfocused) return;
-            if (linkBar.Visibility == Visibility.Visible) return;
             // Leaving the field ends a composition, sometimes before the box says so: keep its text.
             if (composing)
             {
                 composing = false;
                 OnTextChanged();
             }
+            if (box.FocusState != FocusState.Unfocused) return;
+            if (linkBar.Visibility == Visibility.Visible) return;
             editing = false;
             ShowMode();
             FocusLost?.Invoke();

@@ -98,8 +98,10 @@ public static class ProjectSettingsDialog
         var isNewNameComposing = Ui.TrackComposition(newName);
         newName.KeyDown += (_, e) =>
         {
-            if (isNewNameComposing() || e.Key != VirtualKey.Enter) return;
+            if (e.Key != VirtualKey.Enter) return;
+            // Unhandled, Enter would press Save and drop the name being composed.
             e.Handled = true;
+            if (isNewNameComposing()) return;
             AddLabel();
         };
 

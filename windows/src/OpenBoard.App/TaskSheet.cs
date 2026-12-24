@@ -169,8 +169,10 @@ public static class TaskSheet
         };
         title.KeyDown += (_, e) =>
         {
-            if (isTitleComposing() || e.Key != VirtualKey.Enter) return;
+            if (e.Key != VirtualKey.Enter) return;
+            // Unhandled, Enter would press the dialog's default button with the title from before composing.
             e.Handled = true;
+            if (isTitleComposing()) return;
             if (Finish()) dialog.Hide();
         };
         dialog.Opened += (_, _) =>
