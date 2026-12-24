@@ -561,6 +561,8 @@ public sealed class TaskPanel
                 body.Children.Add(Value(change.OldValue, change.Field, isOld: true));
                 body.Children.Add(Ui.Row(6, Ui.Icon("", 11, Ui.TextTertiary), Value(change.NewValue, change.Field, isOld: false)));
             }
+            if (change.OutcomeText is { } outcome)
+                body.Children.Add(Ui.Caption(outcome, change.Outcome == "refused" ? Ui.Critical : Ui.TextSecondary).Id($"history-outcome-{change.Seq}", outcome));
             var card = Group(Ui.Columns("auto,*", Ui.Icon(Names.HistoryGlyph(change.Field), 14, Ui.TextSecondary).Margin(0, 2, 10, 0).Align(vertical: VerticalAlignment.Top), body));
             if (revert is not null && change.Field != "deleted")
             {
