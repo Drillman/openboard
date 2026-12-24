@@ -312,7 +312,7 @@ private struct ResizeHandle: View {
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
-                    let start = startWidth ?? width
+                    let start = startWidth ?? width.clamped(to: widths)
                     startWidth = start
                     let delta = edge == .trailing ? value.translation.width : -value.translation.width
                     width = (start + delta).clamped(to: widths)
