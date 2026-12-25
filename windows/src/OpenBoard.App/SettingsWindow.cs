@@ -575,7 +575,7 @@ public sealed class SettingsWindow : Window
         }
         settingCards[SettingEntry.AppIcon.Id] = iconCard;
         yield return iconCard;
-        yield return Footnote("The title bar and taskbar icon change right away.");
+        yield return Footnote("The title bar, Alt+Tab, and unpinned taskbar icons change right away; pinned shortcuts keep their shortcut icon.");
     }
 }
 

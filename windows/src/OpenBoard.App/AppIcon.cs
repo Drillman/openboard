@@ -84,8 +84,12 @@ public static partial class AppIcon
         var hwnd = WindowNative.GetWindowHandle(window);
         if (hwnd == nint.Zero) return;
 
-        var small = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetrics(SmCxSmIcon), GetSystemMetrics(SmCySmIcon), LrLoadFromFile);
-        var big = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetrics(SmCxIcon), GetSystemMetrics(SmCyIcon), LrLoadFromFile);
+        // Keep the default AppUserModelID so existing pinned and Start Menu shortcuts keep matching
+        // the running window; WM_SETICON updates the title bar, Alt+Tab, and unpinned taskbar button.
+        var dpi = GetDpiForWindow(hwnd);
+        if (dpi == 0) dpi = 96;
+        var small = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetricsForDpi(SmCxSmIcon, dpi), GetSystemMetricsForDpi(SmCySmIcon, dpi), LrLoadFromFile);
+        var big = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetricsForDpi(SmCxIcon, dpi), GetSystemMetricsForDpi(SmCyIcon, dpi), LrLoadFromFile);
         if (small == nint.Zero && big == nint.Zero) return;
 
         AppliedIcons.TryGetValue(window, out var previous);
@@ -119,7 +123,10 @@ public static partial class AppIcon
     private static partial nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
 
     [LibraryImport("user32.dll")]
-    private static partial int GetSystemMetrics(int index);
+    private static partial uint GetDpiForWindow(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetricsForDpi(int index, uint dpi);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
