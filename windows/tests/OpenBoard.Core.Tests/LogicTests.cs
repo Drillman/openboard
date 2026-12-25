@@ -346,12 +346,8 @@ public class AppIconTests
     }
 
     [Fact]
-    public void TaskbarAppIdIsStableAndIconFilesAreDistinctPerStyleAndLook()
+    public void IconFilesAreDistinctPerStyleAndLook()
     {
-        Assert.Equal("OpenBoard.App", AppIconArt.TaskbarAppId);
-        Assert.DoesNotContain(" ", AppIconArt.TaskbarAppId);
-        Assert.True(AppIconArt.TaskbarAppId.Length <= 128);
-
         var files = new HashSet<string>();
         foreach (var style in Enum.GetValues<AppIconStyle>())
         {

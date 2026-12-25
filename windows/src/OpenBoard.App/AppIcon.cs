@@ -9,6 +9,8 @@ namespace OpenBoard.App;
 
 public static partial class AppIcon
 {
+    private static readonly Dictionary<Window, (nint Small, nint Big)> AppliedIcons = new();
+
     private static (AppIconStyle, AppIconLook) Choice(AppSettings settings) =>
         (settings.Choice(SettingKey.AppIcon, AppIconStyle.Columns), settings.Choice(SettingKey.AppIconLook, AppIconLook.Light));
 
@@ -33,7 +35,7 @@ public static partial class AppIcon
         {
             var file = IconFile(settings);
             window.AppWindow.SetIcon(file);
-            TaskbarIdentity.Apply(window, AppIconArt.TaskbarAppId, file);
+            ApplyWindowIcons(window, file);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
         {
@@ -42,13 +44,8 @@ public static partial class AppIcon
 
     public static void Clear(Window window)
     {
-        try
-        {
-            TaskbarIdentity.Clear(window);
-        }
-        catch (COMException)
-        {
-        }
+        if (!AppliedIcons.Remove(window, out var previous)) return;
+        DestroyPair(previous);
     }
 
     public static ImageSource Source(AppSettings settings, int size = 32)
@@ -72,112 +69,59 @@ public static partial class AppIcon
         return bitmap;
     }
 
-    private static unsafe partial class TaskbarIdentity
+    private const uint WmSetIcon = 0x0080;
+    private const nint IconSmall = 0;
+    private const nint IconBig = 1;
+    private const uint ImageIcon = 1;
+    private const uint LrLoadFromFile = 0x0010;
+    private const int SmCxIcon = 11;
+    private const int SmCyIcon = 12;
+    private const int SmCxSmIcon = 49;
+    private const int SmCySmIcon = 50;
+
+    private static void ApplyWindowIcons(Window window, string file)
     {
-        private static readonly Guid PropertyStoreIid = new("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
-        private static readonly Guid AppUserModelGuid = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
-        private static readonly PropertyKey RelaunchCommand = new(AppUserModelGuid, 2);
-        private static readonly PropertyKey RelaunchIconResource = new(AppUserModelGuid, 3);
-        private static readonly PropertyKey RelaunchDisplayName = new(AppUserModelGuid, 4);
-        private static readonly PropertyKey AppUserModelId = new(AppUserModelGuid, 5);
-        private const ushort VtEmpty = 0;
-        private const ushort VtLpwstr = 31;
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == nint.Zero) return;
 
-        public static void Apply(Window window, string appId, string iconFile)
+        var small = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetrics(SmCxSmIcon), GetSystemMetrics(SmCySmIcon), LrLoadFromFile);
+        var big = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetrics(SmCxIcon), GetSystemMetrics(SmCyIcon), LrLoadFromFile);
+        if (small == nint.Zero && big == nint.Zero) return;
+
+        AppliedIcons.TryGetValue(window, out var previous);
+        var nextSmall = previous.Small;
+        if (small != nint.Zero)
         {
-            var hwnd = WindowNative.GetWindowHandle(window);
-            if (hwnd == nint.Zero || Environment.ProcessPath is not { Length: > 0 } exePath) return;
-            var iid = PropertyStoreIid;
-            if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == nint.Zero) return;
-            try
-            {
-                SetString(store, AppUserModelId, appId);
-                SetString(store, RelaunchCommand, $"\"{exePath}\"");
-                SetString(store, RelaunchDisplayName, "OpenBoard");
-                SetString(store, RelaunchIconResource, $"{iconFile},0");
-                Commit(store);
-            }
-            finally
-            {
-                Release(store);
-            }
+            SendMessage(hwnd, WmSetIcon, IconSmall, small);
+            if (previous.Small != nint.Zero) DestroyIcon(previous.Small);
+            nextSmall = small;
         }
-
-        public static void Clear(Window window)
+        var nextBig = previous.Big;
+        if (big != nint.Zero)
         {
-            var hwnd = WindowNative.GetWindowHandle(window);
-            if (hwnd == nint.Zero) return;
-            var iid = PropertyStoreIid;
-            if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == nint.Zero) return;
-            try
-            {
-                ClearKey(store, AppUserModelId);
-                ClearKey(store, RelaunchCommand);
-                ClearKey(store, RelaunchDisplayName);
-                ClearKey(store, RelaunchIconResource);
-                Commit(store);
-            }
-            finally
-            {
-                Release(store);
-            }
+            SendMessage(hwnd, WmSetIcon, IconBig, big);
+            if (previous.Big != nint.Zero) DestroyIcon(previous.Big);
+            nextBig = big;
         }
-
-        private static void SetString(nint store, PropertyKey key, string value)
-        {
-            var prop = new PropVariant { vt = VtLpwstr, pwszVal = Marshal.StringToCoTaskMemUni(value) };
-            try
-            {
-                SetValue(store, &key, &prop);
-            }
-            finally
-            {
-                PropVariantClear(&prop);
-            }
-        }
-
-        private static void ClearKey(nint store, PropertyKey key)
-        {
-            var prop = new PropVariant { vt = VtEmpty };
-            SetValue(store, &key, &prop);
-        }
-
-        private static void Release(nint comObject)
-        {
-            var vtable = *(nint**)comObject;
-            ((delegate* unmanaged[Stdcall]<nint, uint>)vtable[2])(comObject);
-        }
-
-        private static void SetValue(nint store, PropertyKey* key, PropVariant* value)
-        {
-            var vtable = *(nint**)store;
-            ((delegate* unmanaged[Stdcall]<nint, PropertyKey*, PropVariant*, int>)vtable[6])(store, key, value);
-        }
-
-        private static void Commit(nint store)
-        {
-            var vtable = *(nint**)store;
-            ((delegate* unmanaged[Stdcall]<nint, int>)vtable[7])(store);
-        }
-
-        [StructLayout(LayoutKind.Sequential, Pack = 4)]
-        private struct PropertyKey(Guid fmtid, uint pid)
-        {
-            public Guid fmtid = fmtid;
-            public uint pid = pid;
-        }
-
-        [StructLayout(LayoutKind.Explicit, Size = 24)]
-        private struct PropVariant
-        {
-            [FieldOffset(0)] public ushort vt;
-            [FieldOffset(8)] public nint pwszVal;
-        }
-
-        [LibraryImport("shell32.dll")]
-        private static partial int SHGetPropertyStoreForWindow(nint hwnd, ref Guid riid, out nint store);
-
-        [LibraryImport("ole32.dll")]
-        private static partial int PropVariantClear(PropVariant* value);
+        AppliedIcons[window] = (nextSmall, nextBig);
     }
+
+    private static void DestroyPair((nint Small, nint Big) pair)
+    {
+        if (pair.Small != nint.Zero) DestroyIcon(pair.Small);
+        if (pair.Big != nint.Zero) DestroyIcon(pair.Big);
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "LoadImageW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint LoadImage(nint hInst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DestroyIcon(nint hIcon);
 }

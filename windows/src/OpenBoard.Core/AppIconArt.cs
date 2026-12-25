@@ -163,8 +163,6 @@ public static class AppIconArt
         return output.ToArray();
     }
 
-    public const string TaskbarAppId = "OpenBoard.App";
-
     public static string FileName(AppIconStyle style, AppIconLook look) =>
         $"{AppSettings.RawValue(style)}-{AppSettings.RawValue(look)}.ico";
 
