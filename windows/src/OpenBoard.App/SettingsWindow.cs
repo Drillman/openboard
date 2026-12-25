@@ -51,6 +51,8 @@ public sealed class SettingsWindow : Window
         Title = "OpenBoard Settings";
         ExtendsContentIntoTitleBar = true;
         SystemBackdrop = new MicaBackdrop();
+        AppWindow.IsShownInSwitchers = false;
+        WindowSizing.AttachOwner(this, shell);
         AppIcon.Apply(this, Settings);
         PlaceDefault();
 
@@ -158,6 +160,7 @@ public sealed class SettingsWindow : Window
         {
             highlightTimer.Stop();
             Settings.Changed -= OnSettingChanged;
+            if (!shell.IsClosing) shell.Activate();
         };
     }
 
@@ -578,11 +581,22 @@ public sealed class SettingsWindow : Window
     }
 }
 
-internal static class WindowSizing
+internal static partial class WindowSizing
 {
     // Match the Mac Settings window: 880×700 default, resizable.
     private const int DefaultWidth = 880;
     private const int DefaultHeight = 700;
+    private const int GwlpHwndParent = -8;
+
+    public static void AttachOwner(Window window, Window owner)
+    {
+        var child = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        var parent = WinRT.Interop.WindowNative.GetWindowHandle(owner);
+        if (child != nint.Zero && parent != nint.Zero)
+        {
+            SetWindowLongPtr(child, GwlpHwndParent, parent);
+        }
+    }
 
     public static void PlaceSettings(Window window, Window owner)
     {
@@ -600,12 +614,16 @@ internal static class WindowSizing
             if (presenter.State != OverlappedPresenterState.Restored) presenter.Restore();
             presenter.IsResizable = true;
             presenter.IsMaximizable = true;
+            presenter.IsMinimizable = false;
         }
 
         var x = display.X + Math.Max(0, (display.Width - width) / 2);
         var y = display.Y + Math.Max(0, (display.Height - height) / 2);
         target.MoveAndResize(new RectInt32(x, y, width, height));
     }
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static partial nint SetWindowLongPtr(nint hwnd, int index, nint newLong);
 }
 
 public static class Explorer

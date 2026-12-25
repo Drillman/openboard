@@ -124,6 +124,7 @@ public sealed class MainWindow : Window
     private string? shownProjectId;
     private bool shownInspector;
     private SettingsWindow? settingsWindow;
+    internal bool IsClosing { get; private set; }
 
     public MainWindow(AppModel model, Launch launch)
     {
@@ -177,6 +178,7 @@ public sealed class MainWindow : Window
         if (!launch.IsTest) RunBackup();
         Closed += (_, _) =>
         {
+            IsClosing = true;
             SaveBounds();
             poll.Stop();
             backups.Stop();

@@ -65,36 +65,54 @@ public static class DataTransfer
             shell.ShowError(error.Message);
             return;
         }
-        shell.Activate();
-        var question = new ContentDialog
+        var hideOwner = owner is not null && !ReferenceEquals(owner, shell);
+        if (hideOwner) owner!.AppWindow.Hide();
+        try
         {
-            Title = $"Import “{Path.GetFileName(path)}”?",
-            Content = new TextBlock
+            shell.Activate();
+            var question = new ContentDialog
             {
-                Text = "Merge adds the file’s projects and tasks and updates the ones you already have. Replace All deletes your current data first.",
-                TextWrapping = TextWrapping.Wrap,
-            },
-            PrimaryButtonText = "Merge",
-            SecondaryButtonText = "Replace All",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        }.Id("import-question");
-        var answer = await shell.ShowDialog(question);
-        ImportMode? mode = answer switch
+                Title = $"Import “{Path.GetFileName(path)}”?",
+                Content = new TextBlock
+                {
+                    Text = "Merge adds the file’s projects and tasks and updates the ones you already have. Replace All deletes your current data first.",
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                PrimaryButtonText = "Merge",
+                SecondaryButtonText = "Replace All",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            }.Id("import-question");
+            var answer = await shell.ShowDialog(question);
+            ImportMode? mode = answer switch
+            {
+                ContentDialogResult.Primary => ImportMode.Merge,
+                ContentDialogResult.Secondary => ImportMode.Replace,
+                _ => null,
+            };
+            if (mode is not { } chosen || shell.Model.ImportJson(json, chosen) is not { } summary) return;
+            var missing = shell.Model.RestoreAttachments(path)?.Missing ?? 0;
+            var note = missing > 0 ? $" {Day.Counted(missing, "attached file")} couldn’t be found." : "";
+            await shell.ShowDialog(new ContentDialog
+            {
+                Title = "Import Complete",
+                Content = $"Imported {Day.Counted(summary.Projects, "project")} and {Day.Counted(summary.Tasks, "task")}.{note}",
+                CloseButtonText = "OK",
+                DefaultButton = ContentDialogButton.Close,
+            }.Id("import-complete"));
+        }
+        finally
         {
-            ContentDialogResult.Primary => ImportMode.Merge,
-            ContentDialogResult.Secondary => ImportMode.Replace,
-            _ => null,
-        };
-        if (mode is not { } chosen || shell.Model.ImportJson(json, chosen) is not { } summary) return;
-        var missing = shell.Model.RestoreAttachments(path)?.Missing ?? 0;
-        var note = missing > 0 ? $" {Day.Counted(missing, "attached file")} couldn’t be found." : "";
-        await shell.ShowDialog(new ContentDialog
-        {
-            Title = "Import Complete",
-            Content = $"Imported {Day.Counted(summary.Projects, "project")} and {Day.Counted(summary.Tasks, "task")}.{note}",
-            CloseButtonText = "OK",
-            DefaultButton = ContentDialogButton.Close,
-        }.Id("import-complete"));
+            if (hideOwner && !shell.IsClosing)
+            {
+                try
+                {
+                    owner!.AppWindow.Show();
+                }
+                catch (System.Runtime.InteropServices.COMException)
+                {
+                }
+            }
+        }
     }
 }
