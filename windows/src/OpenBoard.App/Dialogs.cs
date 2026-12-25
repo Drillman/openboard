@@ -92,21 +92,18 @@ public static class Dialogs
         string? draggingProjectId = null;
         void AllowReorder(FrameworkElement row, string projectId, int position)
         {
-            const string prefix = "project:";
             row.CanDrag = true;
             row.AllowDrop = true;
             row.DragStarting += (_, e) =>
             {
                 draggingProjectId = projectId;
-                e.Data.SetText(prefix + projectId);
+                e.Data.SetText(ProjectReorderDrag.Encode(projectId));
                 e.Data.RequestedOperation = DataPackageOperation.Move;
             };
             row.DropCompleted += (_, _) => draggingProjectId = null;
             row.DragOver += (_, e) =>
             {
-                var accept = draggingProjectId is not null
-                    && draggingProjectId != projectId
-                    && e.DataView.Contains(StandardDataFormats.Text);
+                var accept = ProjectReorderDrag.CanAccept(draggingProjectId, projectId, e.DataView.Contains(StandardDataFormats.Text));
                 e.AcceptedOperation = accept ? DataPackageOperation.Move : DataPackageOperation.None;
                 row.Opacity = accept ? 0.6 : 1;
             };
@@ -114,13 +111,13 @@ public static class Dialogs
             row.Drop += async (_, e) =>
             {
                 row.Opacity = 1;
-                if (draggingProjectId is null || !e.DataView.Contains(StandardDataFormats.Text)) return;
+                if (!ProjectReorderDrag.CanAccept(draggingProjectId, projectId, e.DataView.Contains(StandardDataFormats.Text))) return;
                 var deferral = e.GetDeferral();
                 try
                 {
                     var text = await e.DataView.GetTextAsync();
-                    if (!text.StartsWith(prefix, StringComparison.Ordinal) || text[prefix.Length..] == projectId) return;
-                    model.MoveProject(text[prefix.Length..], position);
+                    if (ProjectReorderDrag.TryResolveSource(draggingProjectId, projectId, text) is not { } sourceId) return;
+                    model.MoveProject(sourceId, position);
                     Render();
                 }
                 catch
