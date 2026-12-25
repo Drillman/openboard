@@ -139,7 +139,7 @@
     <value>مساء الخير</value>
   </data>
   <data name="TimeAgo_Minute_Zero" xml:space="preserve">
-    <value>منذ {0} دقائق</value>
+    <value>منذ {0} دقيقة</value>
   </data>
   <data name="TimeAgo_Minute_One" xml:space="preserve">
     <value>منذ دقيقة واحدة</value>
@@ -157,7 +157,7 @@
     <value>منذ {0} دقيقة</value>
   </data>
   <data name="TimeAgo_Hour_Zero" xml:space="preserve">
-    <value>منذ {0} ساعات</value>
+    <value>منذ {0} ساعة</value>
   </data>
   <data name="TimeAgo_Hour_One" xml:space="preserve">
     <value>منذ ساعة واحدة</value>
@@ -175,7 +175,7 @@
     <value>منذ {0} ساعة</value>
   </data>
   <data name="TimeAgo_Day_Zero" xml:space="preserve">
-    <value>منذ {0} أيام</value>
+    <value>منذ {0} يوم</value>
   </data>
   <data name="TimeAgo_Day_One" xml:space="preserve">
     <value>منذ يوم واحد</value>
@@ -193,7 +193,7 @@
     <value>منذ {0} يوم</value>
   </data>
   <data name="TimeAgo_Week_Zero" xml:space="preserve">
-    <value>منذ {0} أسابيع</value>
+    <value>منذ {0} أسبوع</value>
   </data>
   <data name="TimeAgo_Week_One" xml:space="preserve">
     <value>منذ أسبوع واحد</value>
@@ -211,7 +211,7 @@
     <value>منذ {0} أسبوع</value>
   </data>
   <data name="TimeAgo_Month_Zero" xml:space="preserve">
-    <value>منذ {0} أشهر</value>
+    <value>منذ {0} شهر</value>
   </data>
   <data name="TimeAgo_Month_One" xml:space="preserve">
     <value>منذ شهر واحد</value>
@@ -229,7 +229,7 @@
     <value>منذ {0} شهر</value>
   </data>
   <data name="TimeAgo_Year_Zero" xml:space="preserve">
-    <value>منذ {0} سنوات</value>
+    <value>منذ {0} سنة</value>
   </data>
   <data name="TimeAgo_Year_One" xml:space="preserve">
     <value>منذ سنة واحدة</value>
@@ -247,7 +247,7 @@
     <value>منذ {0} سنة</value>
   </data>
   <data name="Count_Item_Zero" xml:space="preserve">
-    <value>0 عناصر</value>
+    <value>0 عنصر</value>
   </data>
   <data name="Count_Item_One" xml:space="preserve">
     <value>عنصر واحد</value>
@@ -265,7 +265,7 @@
     <value>{0} عنصر</value>
   </data>
   <data name="Count_Label_Zero" xml:space="preserve">
-    <value>0 تسميات</value>
+    <value>0 تسمية</value>
   </data>
   <data name="Count_Label_One" xml:space="preserve">
     <value>تسمية واحدة</value>
@@ -283,7 +283,7 @@
     <value>{0} تسمية</value>
   </data>
   <data name="Count_Project_Zero" xml:space="preserve">
-    <value>0 مشاريع</value>
+    <value>0 مشروع</value>
   </data>
   <data name="Count_Project_One" xml:space="preserve">
     <value>مشروع واحد</value>
@@ -301,7 +301,7 @@
     <value>{0} مشروع</value>
   </data>
   <data name="Count_Task_Zero" xml:space="preserve">
-    <value>0 مهام</value>
+    <value>0 مهمة</value>
   </data>
   <data name="Count_Task_One" xml:space="preserve">
     <value>مهمة واحدة</value>
@@ -361,7 +361,7 @@
     <value>خطأ</value>
   </data>
   <data name="Priority_Urgent" xml:space="preserve">
-    <value>عاجل</value>
+    <value>عاجلة</value>
   </data>
   <data name="Priority_High" xml:space="preserve">
     <value>مرتفعة</value>
