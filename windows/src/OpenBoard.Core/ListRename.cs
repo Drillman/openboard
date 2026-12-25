@@ -9,7 +9,7 @@ public sealed class ListRenameSession
 
     public static bool TryBegin(AppModel model, ProjectTab tab, TaskItem task)
     {
-        if (!CanStart(tab)) return false;
+        if (!CanStart(tab) || model.RenamingTaskId is not null) return false;
         model.RenamingTaskId = task.Id;
         return true;
     }

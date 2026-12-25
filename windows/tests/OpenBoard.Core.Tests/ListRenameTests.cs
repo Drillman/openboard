@@ -20,6 +20,11 @@ public class ListRenameTests
         model.ProjectTab = ProjectTab.WorkItems;
         Assert.True(ListRenameSession.TryBegin(model, model.ProjectTab, task));
         Assert.Equal(task.Id, model.RenamingTaskId);
+
+        // Starting another row's rename while one is active must not overwrite it.
+        var second = model.Tasks[1];
+        Assert.False(ListRenameSession.TryBegin(model, model.ProjectTab, second));
+        Assert.Equal(task.Id, model.RenamingTaskId);
     }
 
     [Fact]
