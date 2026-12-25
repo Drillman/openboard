@@ -163,6 +163,12 @@ public static class AppIconArt
         return output.ToArray();
     }
 
+    public static string FileName(AppIconStyle style, AppIconLook look) =>
+        $"{AppSettings.RawValue(style)}-{AppSettings.RawValue(look)}.ico";
+
+    public static string TaskbarAppId(AppIconStyle style, AppIconLook look) =>
+        $"OpenBoard.App.{AppSettings.RawValue(style)}.{AppSettings.RawValue(look)}";
+
     public static byte[] Ico(AppIconStyle style, AppIconLook look)
     {
         int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };

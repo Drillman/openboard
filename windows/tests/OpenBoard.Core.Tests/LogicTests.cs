@@ -346,6 +346,28 @@ public class AppIconTests
     }
 
     [Fact]
+    public void TaskbarAppIdsAndIconFilesAreDistinctPerStyleAndLook()
+    {
+        var ids = new HashSet<string>();
+        var files = new HashSet<string>();
+
+        foreach (var style in Enum.GetValues<AppIconStyle>())
+        {
+            foreach (var look in Enum.GetValues<AppIconLook>())
+            {
+                var id = AppIconArt.TaskbarAppId(style, look);
+                var file = AppIconArt.FileName(style, look);
+                Assert.StartsWith("OpenBoard.App.", id);
+                Assert.DoesNotContain(" ", id);
+                Assert.True(id.Length <= 128);
+                Assert.EndsWith(".ico", file);
+                Assert.True(ids.Add(id), $"Duplicate taskbar app ID: {id}");
+                Assert.True(files.Add(file), $"Duplicate icon file name: {file}");
+            }
+        }
+    }
+
+    [Fact]
     public void SettingsCatalogMatchesTitlesSectionsAndKeywords()
     {
         Assert.Empty(SettingEntry.Matching("   "));
