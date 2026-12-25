@@ -62,8 +62,11 @@ public sealed class ProjectView
     }
 
     private int headerTier;
-    private bool renamingTitle;
-    private Action? commitRename;
+    private readonly HeaderRenameState headerRename = new();
+    private TextBox? activeTitleBox;
+    private Project? activeRenameProject;
+    private Button? activeHeaderIcon;
+    private bool iconPointerActive;
 
     public ProjectView(MainWindow shell)
     {
@@ -74,7 +77,7 @@ public sealed class ProjectView
             var tier = HeaderTier(e.NewSize.Width);
             if (tier == headerTier) return;
             headerTier = tier;
-            if (Model.SelectedProject is { } current && openFilter is null && !renamingTitle) RenderHeader(current);
+            if (Model.SelectedProject is { } current && openFilter is null && !headerRename.IsRenaming) RenderHeader(current);
         };
         scroll.SizeChanged += (_, e) =>
         {
@@ -115,9 +118,9 @@ public sealed class ProjectView
         var leavingList = showingList && (!isList || !keepScroll);
         if (leavingList) FlushListRenameOnLeave();
         if (!keepScroll) openFilter?.Hide();
-        if (!keepScroll) commitRename?.Invoke();
+        if (!keepScroll) FlushHeaderRenameOnLeave();
         // Drawing the header again would drop a name being typed in it.
-        if ((openFilter is null || !keepScroll) && !renamingTitle) RenderHeader(project);
+        if ((openFilter is null || !keepScroll) && !headerRename.IsRenaming) RenderHeader(project);
         lastPage = page;
         switch (Model.ProjectTab)
         {
@@ -173,26 +176,41 @@ public sealed class ProjectView
 
     private static int HeaderTier(double width) => width <= 0 ? 0 : width < 480 ? 3 : width < 680 ? 2 : width < 880 ? 1 : 0;
 
+    private void ApplyHeaderRename(HeaderRenameOutcome outcome, Project project)
+    {
+        if (!headerRename.IsRenaming)
+        {
+            activeTitleBox = null;
+            activeRenameProject = null;
+        }
+        if (outcome.ShouldRename && outcome.NewName is { } name) Model.RenameProject(project, name);
+        else if (outcome.ShouldRedraw && Model.SelectedProject is { } current) RenderHeader(current);
+    }
+
+    private void FlushHeaderRenameOnLeave()
+    {
+        if (!headerRename.IsRenaming || activeRenameProject is not { } project) return;
+        var draft = activeTitleBox?.Text ?? "";
+        ApplyHeaderRename(headerRename.OnLeavePage(draft), project);
+    }
+
     private TextBox TitleField(Project project)
     {
         var box = new TextBox { Text = project.Name, FontSize = 18, FontWeight = FontWeights.SemiBold, MinWidth = 220 }.Id("project-title-field", "Project name");
-        void Finish(bool save, bool redraw)
-        {
-            if (!renamingTitle) return;
-            renamingTitle = false;
-            commitRename = null;
-            var name = box.Text.Trim();
-            if (save && name.Length > 0 && name != project.Name) Model.RenameProject(project, name);
-            else if (redraw && Model.SelectedProject is { } current) RenderHeader(current);
-        }
-        commitRename = () => Finish(save: true, redraw: false);
+        activeTitleBox = box;
+        activeRenameProject = project;
         box.KeyDown += (_, e) =>
         {
             if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
             e.Handled = true;
-            Finish(save: e.Key == VirtualKey.Enter, redraw: true);
+            var outcome = e.Key == VirtualKey.Enter ? headerRename.Commit(box.Text) : headerRename.Cancel();
+            ApplyHeaderRename(outcome, project);
         };
-        box.LostFocus += (_, _) => Finish(save: true, redraw: true);
+        box.LostFocus += (_, _) =>
+        {
+            var iconActive = iconPointerActive || activeHeaderIcon?.IsPressed == true;
+            ApplyHeaderRename(headerRename.OnLostFocus(box.Text, iconActive), project);
+        };
         box.Loaded += (_, _) =>
         {
             box.Focus(FocusState.Programmatic);
@@ -224,10 +242,9 @@ public sealed class ProjectView
         title.DoubleTapped += (_, e) =>
         {
             e.Handled = true;
-            renamingTitle = true;
+            headerRename.Begin(project.Id, project.Name);
             RenderHeader(project);
         };
-        FrameworkElement projectTitle = renamingTitle ? TitleField(project) : title;
         var icon = new Button
         {
             Content = Parts.ProjectIcon(project, 18),
@@ -235,7 +252,30 @@ public sealed class ProjectView
             Background = Ui.Transparent,
             BorderBrush = Ui.Transparent,
         }.Tip("Change icon").Id("project-icon");
-        icon.Click += (_, _) => Model.ChangeIcon(project);
+        activeHeaderIcon = icon;
+        iconPointerActive = false;
+        icon.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => iconPointerActive = true), true);
+        icon.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => iconPointerActive = false), true);
+        icon.PointerCaptureLost += (_, _) =>
+        {
+            iconPointerActive = false;
+            if (!headerRename.IsDeferredForIcon) return;
+            shell.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!headerRename.IsDeferredForIcon || activeRenameProject is not { } pending) return;
+                ApplyHeaderRename(headerRename.OnIconPressCancelled(activeTitleBox?.Text ?? ""), pending);
+            });
+        };
+        icon.Click += (_, _) =>
+        {
+            iconPointerActive = false;
+            if (headerRename.IsRenaming && activeRenameProject is { } pending)
+            {
+                ApplyHeaderRename(headerRename.OnIconClick(activeTitleBox?.Text ?? ""), pending);
+            }
+            Model.ChangeIcon(Model.SelectedProject ?? project);
+        };
+        FrameworkElement projectTitle = headerRename.IsRenaming ? TitleField(project) : title;
         var crumbs = Ui.Columns("auto,*,auto,auto",
             icon.Margin(-4, 0, 4, 0),
             projectTitle,
