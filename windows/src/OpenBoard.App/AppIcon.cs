@@ -31,10 +31,9 @@ public static partial class AppIcon
     {
         try
         {
-            var (style, look) = Choice(settings);
             var file = IconFile(settings);
             window.AppWindow.SetIcon(file);
-            TaskbarIdentity.Apply(window, AppIconArt.TaskbarAppId(style, look), file);
+            TaskbarIdentity.Apply(window, AppIconArt.TaskbarAppId, file);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
         {
