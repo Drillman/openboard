@@ -230,6 +230,7 @@ public sealed class TaskPanel
         outsideLinksCard = Group(Ui.Column(6, Ui.BodyStrong("Linked"), outsideLinks)).Id("panel-outside-links", "Linked outside OpenBoard");
         var details = Ui.Column(10, Group(head), Group(properties), Group(notesGroup), attachmentsCard, outsideLinksCard, Group(linksGroup), Group(commit), Group(dates));
         details.Padding = new Thickness(0, 10, 0, 16);
+        details.VerticalAlignment = VerticalAlignment.Top;
         detailsScroll.Content = details;
         details.SizeChanged += (_, _) => FitNotes();
         detailsScroll.SizeChanged += (_, _) => FitNotes();
