@@ -40,6 +40,11 @@ public static class NewProjectPage
         name.KeyDown += (_, e) =>
         {
             // Enter and Escape belong to the input method until its text is in.
+            if (CompositionGuard.ShouldSuppressKey(isNameComposing(), e.Key is VirtualKey.Enter or VirtualKey.Escape))
+            {
+                e.Handled = true;
+                return;
+            }
             if (isNameComposing()) return;
             if (e.Key == VirtualKey.Enter) Create(shell);
             if (e.Key == VirtualKey.Escape) model.CancelNewProject();

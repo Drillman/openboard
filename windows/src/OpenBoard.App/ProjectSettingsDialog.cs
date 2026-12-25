@@ -115,8 +115,8 @@ public static class ProjectSettingsDialog
                 var isNameComposing = Ui.TrackComposition(field);
                 field.KeyDown += (_, e) =>
                 {
-                    // Unhandled, this Enter would press Save before the input method's text is in.
-                    if (e.Key == VirtualKey.Enter && isNameComposing()) e.Handled = true;
+                    // Unhandled, Enter or Escape would submit or close Project Settings before the input method finishes.
+                    if (CompositionGuard.ShouldSuppressKey(isNameComposing(), e.Key is VirtualKey.Enter or VirtualKey.Escape)) e.Handled = true;
                 };
                 var dot = ColorButton(() => label.Color, color => label.Color = color);
                 var delete = Ui.IconButton("", "Delete label", () =>
