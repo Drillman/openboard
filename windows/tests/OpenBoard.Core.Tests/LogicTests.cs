@@ -142,6 +142,9 @@ public class BasicsTests
             Assert.Equal("Yesterday", Day.Label("2026-06-14"));
             Assert.True(Day.IsOverdue("2026-06-01"));
             Assert.Equal("2 work items", Day.Counted(2, "work item"));
+            var todayOffset = Day.TodayOffset();
+            Assert.Equal(new DateTime(2026, 6, 15, 0, 0, 0), todayOffset.DateTime);
+            Assert.Equal(Day.Today, Day.String(todayOffset.DateTime));
         }
         finally
         {
