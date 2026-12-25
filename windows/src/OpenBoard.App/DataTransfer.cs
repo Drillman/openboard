@@ -65,8 +65,26 @@ public static class DataTransfer
             shell.ShowError(error.Message);
             return;
         }
-        var hideOwner = owner is not null && !ReferenceEquals(owner, shell);
-        if (hideOwner) owner!.AppWindow.Hide();
+        var secondary = owner is not null && !ReferenceEquals(owner, shell) ? owner : shell.OwnedSecondaryWindow;
+        var hidden = false;
+        var secondaryClosed = false;
+        Windows.Foundation.TypedEventHandler<object, WindowEventArgs>? onSecondaryClosed = null;
+        if (secondary is not null)
+        {
+            onSecondaryClosed = (_, _) => secondaryClosed = true;
+            secondary.Closed += onSecondaryClosed;
+            try
+            {
+                if (secondary.AppWindow.IsVisible)
+                {
+                    secondary.AppWindow.Hide();
+                    hidden = true;
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+            }
+        }
         try
         {
             shell.Activate();
@@ -103,11 +121,15 @@ public static class DataTransfer
         }
         finally
         {
-            if (hideOwner && !shell.IsClosing)
+            if (secondary is not null && onSecondaryClosed is not null)
+            {
+                secondary.Closed -= onSecondaryClosed;
+            }
+            if (hidden && !secondaryClosed && !shell.IsClosing)
             {
                 try
                 {
-                    owner!.AppWindow.Show();
+                    secondary!.AppWindow.Show();
                 }
                 catch (System.Runtime.InteropServices.COMException)
                 {
