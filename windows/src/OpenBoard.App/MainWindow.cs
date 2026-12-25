@@ -70,12 +70,25 @@ public sealed class MainWindow : Window
     private readonly RectangleGeometry inspectorClip = new();
     private readonly SpringAnimation inspectorMotion = new();
     private readonly TranslateTransform inspectorPosition = new();
-    private readonly TaskPanel taskPanel;
-    internal void AttachImage() => taskPanel.AttachImageAsync();
-    internal void AttachFiles() => taskPanel.AttachFilesAsync();
-    private readonly HomeView home;
-    private readonly ProjectView projectView;
-    private readonly Presenter presenter;
+    private TaskPanel? taskPanel;
+    private TaskPanel EnsureTaskPanel()
+    {
+        if (taskPanel is not null) return taskPanel;
+        taskPanel = new TaskPanel(this);
+        taskPanel.Element.Width = InspectorWidth;
+        if (pageGrid.ActualHeight > 0) taskPanel.Element.Height = pageGrid.ActualHeight;
+        taskPanel.Element.RenderTransform = inspectorPosition;
+        inspectorHost.Children.Add(taskPanel.Element);
+        return taskPanel;
+    }
+    internal void AttachImage() => EnsureTaskPanel().AttachImageAsync();
+    internal void AttachFiles() => EnsureTaskPanel().AttachFilesAsync();
+    private HomeView? home;
+    private HomeView EnsureHome() => home ??= new HomeView(this);
+    private ProjectView? projectView;
+    private ProjectView EnsureProjectView() => projectView ??= new ProjectView(this);
+    private Presenter? presenter;
+    private Presenter EnsurePresenter() => presenter ??= new Presenter(this);
     private readonly SearchPalette palette;
     private readonly Border edgePeek = new() { Width = 6, Background = Ui.Solid(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Left };
     private const double ScrollOrigin = 1800;
@@ -132,10 +145,6 @@ public sealed class MainWindow : Window
         Backdrop = new ThemeBackdrop(this);
         Sidebar = new SidebarView(this);
         model.Pager = Sidebar.Pager;
-        taskPanel = new TaskPanel(this);
-        home = new HomeView(this);
-        projectView = new ProjectView(this);
-        presenter = new Presenter(this);
         palette = new SearchPalette(this);
 
         BuildLayout();
@@ -147,6 +156,7 @@ public sealed class MainWindow : Window
         Settings.Changed += OnSettingChanged;
         Root.ActualThemeChanged += (_, _) =>
         {
+            if (!Root.IsLoaded) return;
             Ui.IsDark = Root.ActualTheme == ElementTheme.Dark;
             UpdateChromeTheme();
             RenderNow();
@@ -268,12 +278,9 @@ public sealed class MainWindow : Window
             inspectorClip.Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
         pageGrid.SizeChanged += (_, e) =>
         {
-            taskPanel.Element.Height = e.NewSize.Height;
+            if (taskPanel is not null) taskPanel.Element.Height = e.NewSize.Height;
             if (shownInspector && !inspectorMotion.IsRunning) SetInspectorWidth();
         };
-        taskPanel.Element.Width = InspectorWidth;
-        taskPanel.Element.RenderTransform = inspectorPosition;
-        inspectorHost.Children.Add(taskPanel.Element);
         Grid.SetColumn(inspectorHost, 1);
         pageGrid.Children.Add(inspectorHost);
         inspectorGrip.HorizontalAlignment = HorizontalAlignment.Left;
@@ -402,7 +409,7 @@ public sealed class MainWindow : Window
         }), true);
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            if (Model.OpenPresentation is not null || Model.IsDragging || presenter.IsOpen || projectView.IsFilterOpen) return;
+            if (Model.OpenPresentation is not null || Model.IsDragging || presenter?.IsOpen == true || projectView?.IsFilterOpen == true) return;
             var properties = e.GetCurrentPoint(Root).Properties;
             if (properties.IsXButton1Pressed)
             {
@@ -439,7 +446,7 @@ public sealed class MainWindow : Window
     }
 
     private bool CanScrollProjects() => Settings.Bool(SettingKey.SwipeBetweenProjects) &&
-        Model.OpenPresentation is null && !Model.IsDragging && !presenter.IsOpen && !projectView.IsFilterOpen &&
+        Model.OpenPresentation is null && !Model.IsDragging && presenter?.IsOpen != true && projectView?.IsFilterOpen != true &&
         (Root.XamlRoot is not { } xamlRoot || FocusManager.GetFocusedElement(xamlRoot) is not (TextBox or RichEditBox));
 
     private void UpdateProjectScrollSurface(bool shifted)
@@ -536,7 +543,7 @@ public sealed class MainWindow : Window
 
     private void SyncMenuBar()
     {
-        if (projectView.IsFilterOpen) return;
+        if (projectView?.IsFilterOpen == true) return;
         var task = Model.SelectedTask;
         var sig = string.Concat(
             string.Join('|', Model.Projects.Take(9).Select(p => p.Key + ":" + p.Name)),
@@ -562,7 +569,7 @@ public sealed class MainWindow : Window
     public void RenderNow()
     {
         renderQueued = false;
-        if (Model.OpenPresentation is not null) projectView.DismissFilters();
+        if (Model.OpenPresentation is not null) projectView?.DismissFilters();
         Ui.OverlayTint = Settings.Bool(SettingKey.TintedOverlays) ? Backdrop.CurrentTheme().Base : null;
         SyncMenuBar();
         SyncShortcuts();
@@ -582,13 +589,15 @@ public sealed class MainWindow : Window
         Sidebar.Render();
         if (Model.Destination.IsHome || Model.SelectedProject is null)
         {
-            if (!ReferenceEquals(pageHost.Content, home.Element)) pageHost.Content = home.Element;
-            home.Render();
+            var homeView = EnsureHome();
+            if (!ReferenceEquals(pageHost.Content, homeView.Element)) pageHost.Content = homeView.Element;
+            homeView.Render();
         }
         else
         {
-            if (!ReferenceEquals(pageHost.Content, projectView.Element)) pageHost.Content = projectView.Element;
-            projectView.Render();
+            var projView = EnsureProjectView();
+            if (!ReferenceEquals(pageHost.Content, projView.Element)) pageHost.Content = projView.Element;
+            projView.Render();
         }
         var projectId = Model.SelectedProject?.Id;
         if (projectId != shownProjectId)
@@ -597,7 +606,7 @@ public sealed class MainWindow : Window
             Motion.Nudge(pageHost, x: Sidebar.Pager.Direction * 8);
         }
         SyncInspector();
-        presenter.Sync();
+        if (Model.OpenPresentation is not null || presenter is not null) EnsurePresenter().Sync();
         palette.Sync();
         UpdateProjectScrollSurface(ShiftIsDown());
     }
@@ -607,7 +616,7 @@ public sealed class MainWindow : Window
         var shows = Model.ShowsInspector && Model.SelectedTask is not null;
         if (shows)
         {
-            taskPanel.Render();
+            EnsureTaskPanel().Render();
             if (!shownInspector)
             {
                 shownInspector = true;
@@ -624,11 +633,11 @@ public sealed class MainWindow : Window
         if (shownInspector)
         {
             shownInspector = false;
-            taskPanel.FlushPending();
+            taskPanel?.FlushPending();
             inspectorMotion.AnimateTo(0, SpringParameters.Panel, LayoutInspector, () =>
             {
                 LayoutInspector(0);
-                if (!shownInspector) taskPanel.Render();
+                if (!shownInspector) taskPanel?.Render();
             });
             return;
         }
@@ -636,7 +645,7 @@ public sealed class MainWindow : Window
         if (!inspectorMotion.IsRunning)
         {
             LayoutInspector(0);
-            taskPanel.Render();
+            taskPanel?.Render();
         }
     }
 
@@ -648,14 +657,14 @@ public sealed class MainWindow : Window
 
     private void LayoutInspector(double rawWidth)
     {
-        taskPanel.Element.Width = InspectorWidth;
+        if (taskPanel is not null) taskPanel.Element.Width = InspectorWidth;
         inspectorGrip.Visibility = shownInspector && !inspectorMotion.IsRunning ? Visibility.Visible : Visibility.Collapsed;
         var visible = Math.Clamp(rawWidth, 0, InspectorWidth);
         inspectorColumn.Width = new GridLength(visible);
         inspectorHost.Width = visible;
         inspectorHost.Visibility = visible > 0.5 ? Visibility.Visible : Visibility.Collapsed;
         inspectorPosition.X = (InspectorWidth - visible) * 0.25;
-        taskPanel.Element.Opacity = Math.Clamp(visible / (InspectorWidth * 0.65), 0, 1);
+        if (taskPanel is not null) taskPanel.Element.Opacity = Math.Clamp(visible / (InspectorWidth * 0.65), 0, 1);
     }
 
     private void UpdateSidebarToggle()
@@ -738,7 +747,7 @@ public sealed class MainWindow : Window
                 SyncMenuBar();
                 return;
             case nameof(AppModel.SelectedTaskId):
-                if (!renderQueued && projectView.TryUpdateSelection(Model.SelectedTaskId))
+                if (!renderQueued && projectView?.TryUpdateSelection(Model.SelectedTaskId) == true)
                 {
                     SyncInspector();
                     SyncMenuBar();
@@ -851,7 +860,7 @@ public sealed class MainWindow : Window
 
     public string? LastError { get; set; }
 
-    public void ShowError(string message) => presenter.ShowError(message);
+    public void ShowError(string message) => EnsurePresenter().ShowError(message);
 
     public void OpenSettings()
     {
@@ -869,10 +878,10 @@ public sealed class MainWindow : Window
         settingsWindow?.Reveal(tab, settingId);
     }
 
-    public void ShowAbout() => _ = presenter.Alert("About OpenBoard",
+    public void ShowAbout() => _ = EnsurePresenter().Alert("About OpenBoard",
         $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\n\nA local project manager. Your data stays in\n{Model.StorePath}");
 
-    public void ShowAgentGuide() => _ = presenter.Alert("Agents and the openboard command",
+    public void ShowAgentGuide() => _ = EnsurePresenter().Alert("Agents and the openboard command",
         "OpenBoard ships an openboard command next to the app. Agents read and change work items with it, or with its MCP server:\n\n" +
         "claude mcp add openboard -- openboard mcp\n\nTurn on Settings › General › “Add openboard to PATH” to use it from any terminal. " +
         "Every change shows in the app within a second, and each edit is kept in the work item's History.");
@@ -927,9 +936,9 @@ public sealed class MainWindow : Window
     }
 
     public Task<bool> Confirm(string title, string message, string confirm, bool destructive = true) =>
-        presenter.Confirm(title, message, confirm, destructive);
+        EnsurePresenter().Confirm(title, message, confirm, destructive);
 
-    public Task<ContentDialogResult> ShowDialog(ContentDialog dialog) => presenter.ShowDialog(dialog);
+    public Task<ContentDialogResult> ShowDialog(ContentDialog dialog) => EnsurePresenter().ShowDialog(dialog);
 
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
