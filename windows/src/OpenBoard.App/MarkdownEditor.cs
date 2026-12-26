@@ -48,9 +48,13 @@ public sealed class MarkdownEditor
     private readonly List<(string Text, int Start, int Length)> undo = new();
     private readonly List<(string Text, int Start, int Length)> redo = new();
     private string text = "";
+    private long textRevision;
     private bool styling;
     private bool editing;
     private bool composing;
+    private bool syncingLive;
+    private bool settingsSubscribed;
+    private bool suppressPreviewRefresh;
     private Button? linkButton;
     private TextBox? linkUrl;
     private int linkStart;
@@ -122,9 +126,46 @@ public sealed class MarkdownEditor
 
     private void ApplyEditorHeights()
     {
-        box.MinHeight = Split ? Math.Min(minEditorHeight, 96) : minEditorHeight;
-        box.MaxHeight = Split ? 150 : double.PositiveInfinity;
-        preview.MinHeight = Split ? 44 : minEditorHeight;
+        if (Split)
+        {
+            body.MinHeight = minEditorHeight;
+            box.MinHeight = Math.Min(minEditorHeight, 96);
+            box.MaxHeight = 150;
+            preview.MinHeight = 44;
+            preview.MaxHeight = Math.Max(180, minEditorHeight - 130);
+        }
+        else
+        {
+            body.MinHeight = 0;
+            box.MinHeight = minEditorHeight;
+            box.MaxHeight = double.PositiveInfinity;
+            preview.MinHeight = minEditorHeight;
+            preview.MaxHeight = double.PositiveInfinity;
+        }
+    }
+
+    private void MarkTextMutated()
+    {
+        textRevision++;
+        ClearCheckPress();
+    }
+
+    private void OnSettingChanged(string key)
+    {
+        if (key != SettingKey.LiveNotesPreview) return;
+        SyncLiveSetting();
+    }
+
+    private void SyncLiveSetting()
+    {
+        var on = shell.Settings.Bool(SettingKey.LiveNotesPreview);
+        if (Split != on)
+        {
+            syncingLive = true;
+            try { live.IsChecked = on; }
+            finally { syncingLive = false; }
+        }
+        ShowMode();
     }
 
     public MarkdownEditor(MainWindow shell, Func<string?>? notesTaskId = null)
@@ -151,19 +192,41 @@ public sealed class MarkdownEditor
         };
         Changed += () =>
         {
-            if (!Split) return;
+            if (!Split || suppressPreviewRefresh) return;
             refresh.Stop();
             preview.IsHitTestVisible = false;
             refresh.Start();
         };
-        root.Unloaded += (_, _) => refresh.Stop();
-        root.Loaded += (_, _) => { if (Split) ShowMode(); };
+        root.Unloaded += (_, _) =>
+        {
+            refresh.Stop();
+            ClearCheckPress();
+            if (settingsSubscribed)
+            {
+                shell.Settings.Changed -= OnSettingChanged;
+                settingsSubscribed = false;
+            }
+        };
+        root.Loaded += (_, _) =>
+        {
+            if (!settingsSubscribed)
+            {
+                shell.Settings.Changed += OnSettingChanged;
+                settingsSubscribed = true;
+            }
+            SyncLiveSetting();
+        };
         body.Children.Add(preview);
         body.Children.Add(box);
         Grid.SetRow(body, 1);
         root.Children.Add(body);
         box.Document.UndoLimit = 0;
-        box.TextCompositionStarted += (_, _) => composing = true;
+        box.TextCompositionStarted += (_, _) =>
+        {
+            composing = true;
+            refresh.Stop();
+            ClearCheckPress();
+        };
         box.TextCompositionEnded += (_, _) =>
         {
             composing = false;
@@ -218,10 +281,12 @@ public sealed class MarkdownEditor
             if (normalized == text && (editing || preview.Child is not null)) return;
             composing = false;
             text = normalized;
+            MarkTextMutated();
             undo.Clear();
             redo.Clear();
             HideLinkBar();
             SetBoxText(text, text.Length, 0);
+            if (preview.Child is ScrollViewer scroll) scroll.ChangeView(null, 0, null, true);
             ShowMode();
         }
     }
@@ -234,18 +299,19 @@ public sealed class MarkdownEditor
 
     private void SetLive(bool on)
     {
+        if (syncingLive) return;
         if (shell.Settings.Bool(SettingKey.LiveNotesPreview) != on) shell.Settings.Set(SettingKey.LiveNotesPreview, on);
         ShowMode();
     }
 
     private void ShowMode()
     {
-        // The panel and the sheet share the choice; setting the box comes back here through SetLive.
         var on = shell.Settings.Bool(SettingKey.LiveNotesPreview);
         if (Split != on)
         {
-            live.IsChecked = on;
-            return;
+            syncingLive = true;
+            try { live.IsChecked = on; }
+            finally { syncingLive = false; }
         }
         refresh.Stop();
         // On its own, the editor (or its preview) takes the height it's given, as it did without the check box.
@@ -278,7 +344,7 @@ public sealed class MarkdownEditor
         for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
         {
             if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase or CheckBox or Hyperlink) return true;
-            if (node is Border { Tag: ValueTuple<int, int> }) return true;
+            if (node is Border { Tag: ValueTuple<int, int, long> }) return true;
             if (node is Border { Tag: "image" }) return true;
             if (node is Border { Tag: "preview" }) return false;
         }
@@ -319,6 +385,7 @@ public sealed class MarkdownEditor
         lastTyping = now;
         redo.Clear();
         text = current;
+        MarkTextMutated();
         activeFrom = activeTo = -1;
         Restyle(force: true);
         Changed?.Invoke();
@@ -337,6 +404,7 @@ public sealed class MarkdownEditor
         redo.Clear();
         lastTyping = DateTime.MinValue;
         text = value;
+        MarkTextMutated();
         SetBoxText(value, start, length);
         Changed?.Invoke();
     }
@@ -348,6 +416,7 @@ public sealed class MarkdownEditor
         from.RemoveAt(from.Count - 1);
         Remember(to, text);
         text = value;
+        MarkTextMutated();
         lastTyping = DateTime.MinValue;
         SetBoxText(value, Math.Min(start, value.Length), length);
         Changed?.Invoke();
@@ -618,6 +687,7 @@ public sealed class MarkdownEditor
             }.Id($"notes-check-{line.Start}");
             var start = line.Start;
             var checkIndex = line.CheckIndex;
+            var renderedRevision = textRevision;
             check.IsHitTestVisible = false;
             check.Click += (_, _) =>
             {
@@ -626,14 +696,14 @@ public sealed class MarkdownEditor
                     checkToggled = false;
                     return;
                 }
-                ToggleCheck(start, checkIndex);
+                ToggleCheck(start, checkIndex, renderedRevision);
             };
             var hit = new Border
             {
                 Width = 18,
                 Height = 28,
                 Background = Ui.Transparent,
-                Tag = (start, checkIndex),
+                Tag = (start, checkIndex, renderedRevision),
                 Child = check,
                 VerticalAlignment = VerticalAlignment.Top,
             };
@@ -1144,7 +1214,7 @@ public sealed class MarkdownEditor
         }
     }
 
-    private (int Start, int Index)? pressedCheck;
+    private (int Start, int Index, long Revision)? pressedCheck;
     private bool checkToggled;
 
     private void OnPreviewPressed(object sender, PointerRoutedEventArgs e)
@@ -1159,9 +1229,9 @@ public sealed class MarkdownEditor
         pressedCheck = null;
         if (checkToggled) return;
         var released = CheckUnder(e.OriginalSource as DependencyObject);
-        if (released is not { } over || over.Start != check.Start) return;
+        if (released is not { } over || over.Start != check.Start || over.Revision != check.Revision) return;
         checkToggled = true;
-        ToggleCheck(check.Start, check.Index);
+        ToggleCheck(check.Start, check.Index, check.Revision);
         preview.DispatcherQueue.TryEnqueue(() => checkToggled = false);
     }
 
@@ -1170,23 +1240,36 @@ public sealed class MarkdownEditor
         pressedCheck = null;
     }
 
-    private static (int Start, int Index)? CheckUnder(DependencyObject? source)
+    private static (int Start, int Index, long Revision)? CheckUnder(DependencyObject? source)
     {
         for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
         {
-            if (node is FrameworkElement { Tag: ValueTuple<int, int> check }) return check;
+            if (node is FrameworkElement { Tag: ValueTuple<int, int, long> check }) return check;
             if (node is Border { Tag: "preview" }) return null;
         }
         return null;
     }
 
-    private void ToggleCheck(int start, int checkIndex)
+    private void ToggleCheck(int start, int checkIndex, long revision)
     {
-        text = MarkdownStyler.ToggleCheck(text, start, checkIndex);
-        SetBoxText(text, text.Length, 0);
+        if (composing || revision != textRevision) return;
+        var updated = MarkdownStyler.ToggleCheck(text, start, checkIndex);
+        if (updated == text) return;
+        var selection = box.Document.Selection;
+        var anchor = Math.Min(selection.StartPosition, selection.EndPosition);
+        var selStart = Math.Clamp(anchor, 0, updated.Length);
+        var selLength = Math.Clamp(Math.Abs(selection.EndPosition - selection.StartPosition), 0, updated.Length - selStart);
+        Remember(undo, text);
+        redo.Clear();
+        lastTyping = DateTime.MinValue;
+        text = updated;
+        MarkTextMutated();
+        SetBoxText(text, selStart, selLength);
         RenderPreview();
-        Changed?.Invoke();
-        FocusLost?.Invoke();
+        suppressPreviewRefresh = true;
+        try { Changed?.Invoke(); }
+        finally { suppressPreviewRefresh = false; }
+        if (!editing) FocusLost?.Invoke();
     }
 
     private string? AttachmentImagePath(string source)
