@@ -182,6 +182,9 @@ public sealed class TaskPanel
             var day = due.Date is { } date ? Day.String(date.DateTime) : null;
             if (day != task.DueDate) Model.Save(task with { DueDate = day }, task);
         };
+        // An icon, like the clear button beside it: the date keeps its room in a narrow panel.
+        var today = Ui.IconButton("\uE8D1", "Due today", () => due.Date = Day.TodayOffset(), 14)
+            .Id("panel-today", "Set due date to today");
         clearDue = Ui.IconButton("", "No due date", () => due.Date = null, 10).Id("panel-clear-due");
         var copy = Ui.IconButton("", "Copy ID", () =>
         {
@@ -199,7 +202,7 @@ public sealed class TaskPanel
             Property("Type", "", kind),
             Property("Priority", "", priority),
             Property("Labels", "", labels),
-            Property("Due date", "", Ui.Columns("*,auto", due, clearDue)),
+            Property("Due date", "", Ui.Columns("*,auto,auto", due, today, clearDue)),
             Property("Module", "", module),
             agentRow = Property("Agent", "\uE945", agent));
         var notesGroup = Ui.Column(6,
