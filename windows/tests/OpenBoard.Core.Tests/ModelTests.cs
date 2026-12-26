@@ -5,6 +5,173 @@ namespace OpenBoard.Core.Tests;
 
 public class ModelTests
 {
+    [Fact]
+    public void HeldDragCancelsWithoutWritingWhenProjectChanges()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var (web, other) = (model.Projects[0], model.Projects[1]);
+        model.Destination = Destination.Project(web.Id);
+        var targetLane = model.Lanes.First(item => model.TasksIn(item).Count >= 2);
+        var task = model.Tasks.First(item => item.LaneId != targetLane.Id);
+        var originalLaneId = task.LaneId;
+
+        var session = new BoardDragSession
+        {
+            Task = task,
+            TargetLaneId = targetLane.Id,
+            Slot = 1,
+            Lifted = true,
+        };
+
+        // Project switches before release (Landing == false): drag must cancel without writing.
+        model.Destination = Destination.Project(other.Id);
+        session.LeaveProject();
+        session.Finish();
+
+        Assert.Null(model.ErrorMessage);
+        Assert.False(session.Committed);
+        Assert.All(model.Tasks, item => Assert.Equal(other.Id, item.ProjectId));
+        Assert.Equal(originalLaneId, temp.Store.Tasks(web.Id).First(item => item.Id == task.Id).LaneId);
+    }
+
+    [Fact]
+    public void ReleasedPriorityModuleAndLabelDropsPersistAcrossImmediateProjectSwitch()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var (web, other) = (model.Projects[0], model.Projects[1]);
+        model.Destination = Destination.Project(web.Id);
+        var targetLane = model.Lanes.First(item => item.Status == TaskStatus.Todo);
+        var sourceLane = model.Lanes.First(item => item.Id != targetLane.Id && item.Status != TaskStatus.Done);
+
+        // 1. Priority drop + immediate project switch persists BOTH priority and lane/slot.
+        var prioTask = temp.Store.CreateTask(sourceLane.Id, "Drag Prio", false);
+        temp.Store.UpdateTask(prioTask with { Priority = Priority.Low });
+        model.Reload();
+        var freshPrio = model.Tasks.First(item => item.Id == prioTask.Id);
+        var urgentCell = model.TasksIn(targetLane).Where(item => item.Priority == Priority.Urgent).Select(item => item.Id).ToList();
+        var prioSession = new BoardDragSession
+        {
+            Task = freshPrio,
+            TargetLaneId = targetLane.Id,
+            TargetSwimlane = new BoardSwimlaneTarget(SwimlaneGroup.Priority, "urgent", Priority.Urgent),
+            TargetCellIds = urgentCell,
+            Slot = 0,
+            Lifted = true,
+        };
+        Assert.True(prioSession.Land(model, model.Settings, hasLaneView: true));
+        Assert.False(prioSession.Land(model, model.Settings, hasLaneView: true)); // duplicate Land is a no-op
+        model.Destination = Destination.Project(other.Id);
+        prioSession.LeaveProject();
+        prioSession.Finish();
+
+        var savedPrio = temp.Store.Tasks(web.Id).First(item => item.Id == prioTask.Id);
+        Assert.Equal(targetLane.Id, savedPrio.LaneId);
+        Assert.Equal(Priority.Urgent, savedPrio.Priority);
+        Assert.All(model.Tasks, item => Assert.Equal(other.Id, item.ProjectId));
+
+        // 2. Module drop + immediate project switch persists BOTH module and lane.
+        model.Destination = Destination.Project(web.Id);
+        var module = model.Modules.First();
+        var modTask = temp.Store.CreateTask(sourceLane.Id, "Drag Mod", false);
+        model.Reload();
+        var freshMod = model.Tasks.First(item => item.Id == modTask.Id);
+        var modSession = new BoardDragSession
+        {
+            Task = freshMod,
+            TargetLaneId = targetLane.Id,
+            TargetSwimlane = new BoardSwimlaneTarget(SwimlaneGroup.Module, module.Id, null),
+            TargetCellIds = model.TasksIn(targetLane).Where(item => item.ModuleId == module.Id).Select(item => item.Id).ToList(),
+            Slot = 0,
+            Lifted = true,
+        };
+        Assert.True(modSession.Land(model, model.Settings, hasLaneView: true));
+        model.Destination = Destination.Project(other.Id);
+        modSession.LeaveProject();
+
+        var savedMod = temp.Store.Tasks(web.Id).First(item => item.Id == modTask.Id);
+        Assert.Equal(targetLane.Id, savedMod.LaneId);
+        Assert.Equal(module.Id, savedMod.ModuleId);
+
+        // 3. Multi-label drop preserves unrelated labels and persists across project switch.
+        model.Destination = Destination.Project(web.Id);
+        var labelA = model.Labels[0];
+        var labelB = model.Labels[1];
+        var labelC = model.Labels.Count > 2 ? model.Labels[2] : temp.Store.CreateLabel(web.Id, "Extra", "blue");
+        var lblTask = temp.Store.CreateTask(sourceLane.Id, "Drag Label", false);
+        temp.Store.SetTaskLabels(lblTask.Id, [labelA.Id, labelC.Id]);
+        model.Reload();
+        var freshLbl = model.Tasks.First(item => item.Id == lblTask.Id);
+        var lblSession = new BoardDragSession
+        {
+            Task = freshLbl,
+            TargetLaneId = targetLane.Id,
+            SourceSwimlane = new BoardSwimlaneTarget(SwimlaneGroup.Label, labelA.Id, null),
+            TargetSwimlane = new BoardSwimlaneTarget(SwimlaneGroup.Label, labelB.Id, null),
+            TargetCellIds = model.TasksIn(targetLane).Where(item => item.LabelIds.Contains(labelB.Id)).Select(item => item.Id).ToList(),
+            Slot = 0,
+            Lifted = true,
+        };
+        Assert.True(lblSession.Land(model, model.Settings, hasLaneView: true));
+        model.Destination = Destination.Project(other.Id);
+        lblSession.LeaveProject();
+
+        var savedLbl = temp.Store.Tasks(web.Id).First(item => item.Id == lblTask.Id);
+        Assert.Equal(targetLane.Id, savedLbl.LaneId);
+        Assert.DoesNotContain(labelA.Id, savedLbl.LabelIds);
+        Assert.Contains(labelB.Id, savedLbl.LabelIds);
+        Assert.Contains(labelC.Id, savedLbl.LabelIds);
+    }
+
+    [Fact]
+    public void NormalAndSwimlaneSessionDropsPreserveOrderingCollapsedDoneAndUnchangedNoOp()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        model.Destination = Destination.Project(model.Projects[0].Id);
+        var targetLane = model.Lanes.First(item => model.TasksIn(item).Count >= 2);
+        var existing = model.TasksIn(targetLane)[0];
+
+        var unchanged = new BoardDragSession
+        {
+            Task = existing,
+            TargetLaneId = targetLane.Id,
+            Slot = 0,
+            Lifted = true,
+        };
+        Assert.True(unchanged.Land(model, model.Settings, hasLaneView: true));
+        Assert.False(unchanged.Committed);
+
+        var moved = model.Tasks.First(item => item.LaneId != targetLane.Id);
+        var session = new BoardDragSession
+        {
+            Task = moved,
+            TargetLaneId = targetLane.Id,
+            Slot = 1,
+            Lifted = true,
+        };
+        Assert.True(session.Land(model, model.Settings, hasLaneView: true));
+        Assert.True(session.Committed);
+        session.Finish();
+        Assert.Equal(moved.Id, model.TasksIn(targetLane)[1].Id);
+
+        // Collapsed Done target preserves top-of-lane insertion on cross-lane drop.
+        var doneLane = model.Lanes.First(item => item.Status == TaskStatus.Done);
+        var freshMoved = model.Tasks.First(item => item.Id == moved.Id);
+        var collapsedSession = new BoardDragSession
+        {
+            Task = freshMoved,
+            TargetLaneId = doneLane.Id,
+            TargetSwimlane = new BoardSwimlaneTarget(SwimlaneGroup.Priority, "high", Priority.High),
+            DroppedOnCollapsed = true,
+            Slot = 0,
+            Lifted = true,
+        };
+        Assert.True(collapsedSession.Land(model, model.Settings, hasLaneView: true));
+        Assert.Equal(moved.Id, model.TasksIn(doneLane)[0].Id);
+    }
+
     [Theory]
     [InlineData("a", 1, 3)]
     [InlineData("b", 0, 1)]
