@@ -174,7 +174,6 @@ public sealed class MainWindow : Window
             sidebarMotion.Stop();
             inspectorMotion.Stop();
             settingsWindow?.Close();
-            AppIcon.Clear(this);
         };
         Activated += (_, e) =>
         {

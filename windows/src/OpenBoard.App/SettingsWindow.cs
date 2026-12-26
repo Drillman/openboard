@@ -158,7 +158,6 @@ public sealed class SettingsWindow : Window
         {
             highlightTimer.Stop();
             Settings.Changed -= OnSettingChanged;
-            AppIcon.Clear(this);
         };
     }
 

@@ -1,15 +1,26 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using OpenBoard.Core;
+using Windows.Foundation;
 using WinRT.Interop;
 
 namespace OpenBoard.App;
 
 public static partial class AppIcon
 {
-    private static readonly Dictionary<Window, (nint Small, nint Big)> AppliedIcons = new();
+    private sealed class WindowIconState
+    {
+        public nint Small;
+        public nint Big;
+        public uint Dpi;
+        public string? File;
+        public Action? Unsubscribe;
+    }
+
+    private static readonly Dictionary<Window, WindowIconState> AppliedIcons = new();
 
     private static (AppIconStyle, AppIconLook) Choice(AppSettings settings) =>
         (settings.Choice(SettingKey.AppIcon, AppIconStyle.Columns), settings.Choice(SettingKey.AppIconLook, AppIconLook.Light));
@@ -18,15 +29,7 @@ public static partial class AppIcon
     {
         var (style, look) = Choice(settings);
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenBoard", "Icons");
-        Directory.CreateDirectory(folder);
-        var file = Path.Combine(folder, AppIconArt.FileName(style, look));
-        if (!File.Exists(file))
-        {
-            var temp = file + ".tmp";
-            File.WriteAllBytes(temp, AppIconArt.Ico(style, look));
-            File.Move(temp, file, true);
-        }
-        return file;
+        return AppIconArt.EnsureIconFile(folder, style, look);
     }
 
     public static void Apply(Window window, AppSettings settings)
@@ -35,7 +38,9 @@ public static partial class AppIcon
         {
             var file = IconFile(settings);
             window.AppWindow.SetIcon(file);
-            ApplyWindowIcons(window, file);
+            var state = EnsureState(window);
+            state.File = file;
+            ApplyWindowIcons(window, state, file);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
         {
@@ -44,8 +49,10 @@ public static partial class AppIcon
 
     public static void Clear(Window window)
     {
-        if (!AppliedIcons.Remove(window, out var previous)) return;
-        DestroyPair(previous);
+        if (!AppliedIcons.Remove(window, out var state)) return;
+        state.Unsubscribe?.Invoke();
+        state.Unsubscribe = null;
+        DestroyPair(state);
     }
 
     public static ImageSource Source(AppSettings settings, int size = 32)
@@ -79,41 +86,85 @@ public static partial class AppIcon
     private const int SmCxSmIcon = 49;
     private const int SmCySmIcon = 50;
 
-    private static void ApplyWindowIcons(Window window, string file)
+    private static WindowIconState EnsureState(Window window)
+    {
+        if (AppliedIcons.TryGetValue(window, out var existing)) return existing;
+        var state = new WindowIconState();
+        var appWindow = window.AppWindow;
+        TypedEventHandler<object, WindowEventArgs>? onClosed = null;
+        TypedEventHandler<AppWindow, AppWindowChangedEventArgs>? onChanged = null;
+        onClosed = (_, _) => Clear(window);
+        onChanged = (_, e) =>
+        {
+            if ((!e.DidPositionChange && !e.DidSizeChange) || state.File is not { } file) return;
+            var hwnd = WindowNative.GetWindowHandle(window);
+            if (hwnd == nint.Zero) return;
+            if (CurrentDpi(hwnd) == state.Dpi) return;
+            try
+            {
+                ApplyWindowIcons(window, state, file);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
+            {
+            }
+        };
+        window.Closed += onClosed;
+        appWindow.Changed += onChanged;
+        state.Unsubscribe = () =>
+        {
+            window.Closed -= onClosed;
+            try { appWindow.Changed -= onChanged; }
+            catch (COMException) { }
+        };
+        AppliedIcons[window] = state;
+        return state;
+    }
+
+    private static uint CurrentDpi(nint hwnd)
+    {
+        var dpi = GetDpiForWindow(hwnd);
+        return dpi == 0 ? 96 : dpi;
+    }
+
+    private static void ApplyWindowIcons(Window window, WindowIconState state, string file)
     {
         var hwnd = WindowNative.GetWindowHandle(window);
         if (hwnd == nint.Zero) return;
 
         // Keep the default AppUserModelID so existing pinned and Start Menu shortcuts keep matching
         // the running window; WM_SETICON updates the title bar, Alt+Tab, and unpinned taskbar button.
-        var dpi = GetDpiForWindow(hwnd);
-        if (dpi == 0) dpi = 96;
+        var dpi = CurrentDpi(hwnd);
         var small = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetricsForDpi(SmCxSmIcon, dpi), GetSystemMetricsForDpi(SmCySmIcon, dpi), LrLoadFromFile);
         var big = LoadImage(nint.Zero, file, ImageIcon, GetSystemMetricsForDpi(SmCxIcon, dpi), GetSystemMetricsForDpi(SmCyIcon, dpi), LrLoadFromFile);
         if (small == nint.Zero && big == nint.Zero) return;
 
-        AppliedIcons.TryGetValue(window, out var previous);
-        var nextSmall = previous.Small;
         if (small != nint.Zero)
         {
             SendMessage(hwnd, WmSetIcon, IconSmall, small);
-            if (previous.Small != nint.Zero) DestroyIcon(previous.Small);
-            nextSmall = small;
+            if (state.Small != nint.Zero) DestroyIcon(state.Small);
+            state.Small = small;
         }
-        var nextBig = previous.Big;
         if (big != nint.Zero)
         {
             SendMessage(hwnd, WmSetIcon, IconBig, big);
-            if (previous.Big != nint.Zero) DestroyIcon(previous.Big);
-            nextBig = big;
+            if (state.Big != nint.Zero) DestroyIcon(state.Big);
+            state.Big = big;
         }
-        AppliedIcons[window] = (nextSmall, nextBig);
+        state.Dpi = dpi;
     }
 
-    private static void DestroyPair((nint Small, nint Big) pair)
+    private static void DestroyPair(WindowIconState state)
     {
-        if (pair.Small != nint.Zero) DestroyIcon(pair.Small);
-        if (pair.Big != nint.Zero) DestroyIcon(pair.Big);
+        if (state.Small != nint.Zero)
+        {
+            DestroyIcon(state.Small);
+            state.Small = nint.Zero;
+        }
+        if (state.Big != nint.Zero)
+        {
+            DestroyIcon(state.Big);
+            state.Big = nint.Zero;
+        }
     }
 
     [LibraryImport("user32.dll", EntryPoint = "LoadImageW", StringMarshalling = StringMarshalling.Utf16)]
