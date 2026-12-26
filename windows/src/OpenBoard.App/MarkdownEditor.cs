@@ -231,6 +231,7 @@ public sealed class MarkdownEditor
         {
             composing = false;
             OnTextChanged();
+            if (Split && !preview.IsHitTestVisible && !refresh.IsEnabled) RenderPreview();
         };
         box.TextChanged += (_, _) => OnTextChanged();
         box.SelectionChanged += (_, _) =>
@@ -249,6 +250,7 @@ public sealed class MarkdownEditor
             {
                 composing = false;
                 OnTextChanged();
+                if (Split && !preview.IsHitTestVisible && !refresh.IsEnabled) RenderPreview();
             }
             if (box.FocusState != FocusState.Unfocused) return;
             if (linkBar.Visibility == Visibility.Visible) return;
