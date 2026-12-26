@@ -499,3 +499,4 @@ public static class Accent
         resources["SystemAccentColorDark3"] = Ui.Darken(color, 0.6);
     }
 }
+
