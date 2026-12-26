@@ -788,15 +788,18 @@ public sealed class BoardView
                         foreach (var task in cellTasks) items.Children.Add(Card(task, false, row));
                         if (cellTasks.Count == 0)
                         {
-                            items.Children.Add(new Border
+                            var outline = new Border
                             {
                                 MinHeight = 44,
                                 CornerRadius = new CornerRadius(6),
                                 BorderBrush = Ui.Divider,
                                 BorderThickness = new Thickness(1),
                                 Opacity = 0.55,
-                                Tag = "empty",
-                            });
+                            };
+                            var placeholder = new Grid { MinHeight = 44, Tag = "empty" };
+                            placeholder.Children.Add(outline);
+                            placeholder.Children.Add(Ui.Text("Empty", 12, null, Ui.TextSecondary).Center());
+                            items.Children.Add(placeholder);
                         }
                         cell = new Border
                         {
