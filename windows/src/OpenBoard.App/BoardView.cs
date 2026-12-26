@@ -1329,8 +1329,10 @@ public sealed class BoardView
         public SwimlaneRow? SourceSwimlane;
         public SwimlaneRow? TargetSwimlane;
         public int Slot;
+        public bool DroppedOnCollapsed;
         public bool Lifted;
         public bool Landing;
+        public readonly List<FrameworkElement> HiddenElements = new();
     }
 
     private void Press(WorkItemCard card, TaskItem task, SwimlaneRow? swimlane, PointerRoutedEventArgs e)
@@ -1526,9 +1528,11 @@ public sealed class BoardView
         if (target.Collapsed)
         {
             if (target.Lane.Id == drag.TargetLane && target.Row.Key == drag.TargetSwimlane?.Key && ReferenceEquals(drag.HighlightedTarget, target.Cell)) return;
+            RestoreHiddenElements(drag);
             drag.TargetLane = target.Lane.Id;
             drag.TargetSwimlane = target.Row;
             drag.Slot = 0;
+            drag.DroppedOnCollapsed = true;
             (placeholder.Parent as Panel)?.Children.Remove(placeholder);
             HighlightDropTarget(drag, target.Cell);
             drag.Card.Visibility = Visibility.Collapsed;
@@ -1544,10 +1548,19 @@ public sealed class BoardView
             if (position.Y > bounds.Top + bounds.Height / 2) slot++;
         }
         if (target.Lane.Id == drag.TargetLane && target.Row.Key == drag.TargetSwimlane?.Key && slot == drag.Slot && placeholder.Parent is not null) return;
+        RestoreHiddenElements(drag);
         drag.TargetLane = target.Lane.Id;
         drag.TargetSwimlane = target.Row;
         drag.Slot = slot;
+        drag.DroppedOnCollapsed = false;
         (placeholder.Parent as Panel)?.Children.Remove(placeholder);
+        foreach (var child in items.Children)
+        {
+            if (child is FrameworkElement element && Equals(element.Tag, "empty"))
+                HideForPreview(drag, element);
+            else if (child is WorkItemCard duplicate && !ReferenceEquals(duplicate, drag.Card) && duplicate.Tag is string dupId && dupId == drag.Task.Id)
+                HideForPreview(drag, duplicate);
+        }
         var index = items.Children.Count;
         var seen = 0;
         for (var i = 0; i < items.Children.Count; i++)
@@ -1589,11 +1602,26 @@ public sealed class BoardView
         }
     }
 
+    private static void HideForPreview(Drag current, FrameworkElement element)
+    {
+        if (element.Visibility == Visibility.Collapsed) return;
+        element.Visibility = Visibility.Collapsed;
+        current.HiddenElements.Add(element);
+    }
+
+    private static void RestoreHiddenElements(Drag current)
+    {
+        foreach (var element in current.HiddenElements) element.Visibility = Visibility.Visible;
+        current.HiddenElements.Clear();
+    }
+
     private static void ResetDropSlot(Drag current)
     {
         current.TargetLane = null;
         current.TargetSwimlane = null;
+        current.DroppedOnCollapsed = false;
         HighlightDropTarget(current, null);
+        RestoreHiddenElements(current);
         if (current.Placeholder?.Parent is Panel panel) panel.Children.Remove(current.Placeholder);
         current.Card.Visibility = Visibility.Visible;
     }
@@ -1685,29 +1713,24 @@ public sealed class BoardView
     {
         drag = null;
         HighlightDropTarget(finished, null);
+        RestoreHiddenElements(finished);
         Model.IsDragging = false;
-        if (finished.TargetSwimlane is { } targetRow && finished.TargetLane is { } targetLaneId)
+        if (finished.TargetSwimlane is { } targetRow && finished.TargetLane is { } targetLaneId
+            && Model.Lanes.FirstOrDefault(lane => lane.Id == targetLaneId) is { } targetLane)
         {
-            var task = finished.Task;
-            switch (targetRow.Mode)
-            {
-                case SwimlaneGroup.Priority when targetRow.PriorityValue is { } p && task.Priority != p:
-                    Model.SetPriority(p, task);
-                    break;
-                case SwimlaneGroup.Module when task.ModuleId != targetRow.ValueId:
-                    Model.Save(task with { ModuleId = targetRow.ValueId }, task);
-                    break;
-                case SwimlaneGroup.Label when finished.SourceSwimlane?.ValueId != targetRow.ValueId:
-                    Model.MoveTaskToLabel(task, finished.SourceSwimlane?.ValueId, targetRow.ValueId);
-                    break;
-            }
-            if (Model.Lanes.FirstOrDefault(l => l.Id == targetLaneId) is { } targetLane)
-            {
-                if (targetLane.Id != task.LaneId)
-                {
-                    Model.MoveTask(task.Id, targetLane, finished.Slot);
-                }
-            }
+            var cutoff = Settings.Choice(SettingKey.DoneWindow, DoneWindow.Month).CutoffMillis();
+            var cellIds = Model.VisibleTasks(targetLane, cutoff).Where(item => MatchesSwimlane(item, targetRow))
+                .Select(item => item.Id).ToList();
+            Model.MoveTaskInSwimlane(
+                finished.Task,
+                targetLane,
+                cellIds,
+                finished.Slot,
+                targetRow.Mode,
+                targetRow.PriorityValue,
+                finished.SourceSwimlane?.ValueId,
+                targetRow.ValueId,
+                collapsedTarget: finished.DroppedOnCollapsed);
         }
         else if (finished.TargetLane is { } laneId && laneViews.TryGetValue(laneId, out var view))
         {
