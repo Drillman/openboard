@@ -112,6 +112,12 @@ public static class ProjectSettingsDialog
             {
                 var field = new TextBox { Text = label.Name }.Id($"label-name-{label.Name}");
                 field.TextChanged += (_, _) => label.Name = field.Text;
+                var isNameComposing = Ui.TrackComposition(field);
+                field.KeyDown += (_, e) =>
+                {
+                    // Unhandled, Enter or Escape would submit or close Project Settings before the input method finishes.
+                    if (CompositionGuard.ShouldSuppressKey(isNameComposing(), e.Key is VirtualKey.Enter or VirtualKey.Escape)) e.Handled = true;
+                };
                 var dot = ColorButton(() => label.Color, color => label.Color = color);
                 var delete = Ui.IconButton("", "Delete label", () =>
                 {
