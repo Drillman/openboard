@@ -62,7 +62,7 @@ public static class Inspector
     /// The height the notes need for the panel's content, <paramref name="content"/> tall with them at
     /// <paramref name="notes"/>, to reach the bottom of a panel showing <paramref name="shown"/>.
     public static double NotesHeight(double notes, double content, double shown) =>
-        Math.Max(MinNotesHeight, Math.Floor(notes + shown - content));
+        Math.Max(MinNotesHeight, Math.Floor(notes + (shown - content) + 0.001));
 }
 
 public static class Sidebar
