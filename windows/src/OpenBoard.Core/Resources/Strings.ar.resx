@@ -331,7 +331,7 @@
     <value>{0} عناصر عمل مفتوحة</value>
   </data>
   <data name="Count_OpenWorkItems_Many" xml:space="preserve">
-    <value>{0} عنصر عمل مفتوح</value>
+    <value>{0} عنصر عمل مفتوحًا</value>
   </data>
   <data name="Count_OpenWorkItems_Other" xml:space="preserve">
     <value>{0} عنصر عمل مفتوح</value>
@@ -722,7 +722,7 @@
     <value>المشاريع</value>
   </data>
   <data name="Home_OpenCount" xml:space="preserve">
-    <value>{0} مفتوحة</value>
+    <value>مفتوحة: {0}</value>
   </data>
   <data name="Sidebar_NoProjectsTitle" xml:space="preserve">
     <value>لا توجد مشاريع</value>
@@ -1746,7 +1746,7 @@
     <comment>Lane menu item; opens the full sheet.</comment>
   </data>
   <data name="Board_ShowMore" xml:space="preserve">
-    <value>عرض المزيد ({0} متبقية)</value>
+    <value>عرض المزيد (المتبقي: {0})</value>
     <comment>{0}: number of cards not shown.</comment>
   </data>
   <data name="Board_ExpandLaneTip" xml:space="preserve">
@@ -1806,7 +1806,7 @@
     <comment>After an import. {0}: a count, like "3 attached files".</comment>
   </data>
   <data name="Dialog_DeleteModuleTitle" xml:space="preserve">
-    <value>حذف "{0}"؟</value>
+    <value>حذف «{0}»؟</value>
     <comment>{0}: module name.</comment>
   </data>
   <data name="Dialog_DeleteModuleBody" xml:space="preserve">
