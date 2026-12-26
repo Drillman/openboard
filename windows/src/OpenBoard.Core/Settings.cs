@@ -25,6 +25,7 @@ public static class SettingKey
     public const string LastProjectId = "lastProjectID";
     public const string NewTaskPosition = "newTaskPosition";
     public const string ConfirmDeletes = "confirmDeletes";
+    public const string DismissDialogsOnOutsideClick = "dismissDialogsOnOutsideClick";
     public const string AutomaticBackups = "automaticBackups";
     public const string BackUpAttachments = "backUpAttachments";
     public const string LastBackupAt = "lastBackupAt";
@@ -125,6 +126,7 @@ public sealed class AppSettings
         [SettingKey.LaunchPage] = "lastProject",
         [SettingKey.NewTaskPosition] = "bottom",
         [SettingKey.ConfirmDeletes] = true,
+        [SettingKey.DismissDialogsOnOutsideClick] = true,
         [SettingKey.AutomaticBackups] = true,
         [SettingKey.BackUpAttachments] = true,
         [SettingKey.SwipeBetweenProjects] = true,
