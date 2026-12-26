@@ -1441,10 +1441,18 @@ public sealed class AppModel : INotifyPropertyChanged
 
     public void RenameTask(TaskItem task, string title)
     {
-        RenamingTaskId = null;
+        if (RenamingTaskId == task.Id) RenamingTaskId = null;
         var trimmed = title.Trim();
         if (trimmed.Length == 0 || trimmed == task.Title) return;
-        Save(task with { Title = trimmed }, task);
+        var edited = task with { Title = trimmed };
+        if (Tasks.Any(item => item.Id == task.Id))
+        {
+            Save(edited, task);
+        }
+        else if (task.ProjectId != SelectedProject?.Id)
+        {
+            Attempt(() => Store.UpdateTaskFrom(task, edited));
+        }
     }
 
     public void ClickTitle(TaskItem task)

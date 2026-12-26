@@ -29,6 +29,11 @@ public sealed class ProjectView
     private readonly FrameAnimation listDoneMotion = new();
     private DoneDisplay? lastListDoneDisplay;
     private string? lastListProjectId;
+    private readonly ListRenameSession listRename = new();
+    private TaskItem? activeRenameTask;
+    private bool showingList;
+    private readonly Dictionary<string, Action> listRowUpdaters = new(StringComparer.Ordinal);
+    private string? listSelectedTaskId;
 
     public FrameworkElement Element => root;
     internal bool IsFilterOpen => openFilter is not null;
@@ -38,10 +43,21 @@ public sealed class ProjectView
 
     public bool TryUpdateSelection(string? taskId)
     {
-        if (Model.ProjectTab != ProjectTab.WorkItems || Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban) != WorkLayout.Kanban)
+        if (Model.ProjectTab != ProjectTab.WorkItems) return false;
+        var layout = Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban);
+        if (layout == WorkLayout.Kanban)
+        {
+            if (!ReferenceEquals(content.Content, board.Element)) return false;
+            board.UpdateSelection(taskId);
+            return true;
+        }
+        if (!showingList || !ReferenceEquals(content.Content, scroll) || Model.RenamingTaskId is not null)
             return false;
-        if (!ReferenceEquals(content.Content, board.Element)) return false;
-        board.UpdateSelection(taskId);
+        if (taskId is not null && !listRowUpdaters.ContainsKey(taskId)) return false;
+        var previous = listSelectedTaskId;
+        listSelectedTaskId = taskId;
+        if (previous is not null && listRowUpdaters.TryGetValue(previous, out var prevUpdater)) prevUpdater();
+        if (taskId is not null && listRowUpdaters.TryGetValue(taskId, out var nextUpdater)) nextUpdater();
         return true;
     }
 
@@ -73,6 +89,18 @@ public sealed class ProjectView
         Grid.SetRow(content, 2);
         root.Children.Add(content);
         root.Id("project-page");
+        root.Unloaded += (_, _) => FlushListRenameOnLeave();
+    }
+
+    private void FlushListRenameOnLeave()
+    {
+        if (!showingList) return;
+        var pending = activeRenameTask;
+        activeRenameTask = null;
+        showingList = false;
+        listRowUpdaters.Clear();
+        listSelectedTaskId = null;
+        listRename.LeaveList(Model, pending);
     }
 
     public void Render()
@@ -81,26 +109,49 @@ public sealed class ProjectView
         ((Border)root.Children[1]).Background = Ui.Divider;
         var page = (project.Id, Model.ProjectTab);
         var keepScroll = page == lastPage;
+        var isList = Model.ProjectTab == ProjectTab.WorkItems && Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban) == WorkLayout.List;
+        var leavingList = showingList && (!isList || !keepScroll);
+        if (leavingList) FlushListRenameOnLeave();
         if (!keepScroll) openFilter?.Hide();
         if (openFilter is null || !keepScroll) RenderHeader(project);
         lastPage = page;
         switch (Model.ProjectTab)
         {
             case ProjectTab.Overview:
+                showingList = false;
+                listRowUpdaters.Clear();
                 Show(Overview(project), keepScroll);
                 break;
             case ProjectTab.WorkItems:
-                if (Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban) == WorkLayout.List) Show(ListLayout(), keepScroll);
+                if (isList)
+                {
+                    listRename.BeginRebuild();
+                    try
+                    {
+                        showingList = true;
+                        Show(ListLayout(), keepScroll);
+                    }
+                    finally
+                    {
+                        listRename.EndRebuild();
+                    }
+                }
                 else
                 {
+                    showingList = false;
+                    listRowUpdaters.Clear();
                     content.Content = board.Element;
                     board.Render();
                 }
                 break;
             case ProjectTab.Modules:
+                showingList = false;
+                listRowUpdaters.Clear();
                 Show(Modules(project), keepScroll);
                 break;
             default:
+                showingList = false;
+                listRowUpdaters.Clear();
                 Show(Labels(project), keepScroll);
                 break;
         }
@@ -705,7 +756,74 @@ public sealed class ProjectView
         return button;
     }
 
-    private FrameworkElement WorkItemRow(TaskItem task)
+    private TextBox TitleField(TaskItem task)
+    {
+        var (generation, initialText, restoreSelection) = listRename.AttachEditor(task);
+        activeRenameTask = task;
+        var box = new TextBox
+        {
+            Text = initialText,
+            MinWidth = 120,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, -4, 8, -4),
+        }.Id("row-rename", "Title");
+        var isComposing = Ui.TrackComposition(box, () =>
+            listRename.UpdateDraft(generation, task.Id, box.Text, box.SelectionStart, box.SelectionLength));
+        box.TextChanged += (_, _) =>
+        {
+            if (!isComposing())
+                listRename.UpdateDraft(generation, task.Id, box.Text, box.SelectionStart, box.SelectionLength);
+        };
+        box.SelectionChanged += (_, _) =>
+        {
+            if (!isComposing())
+                listRename.UpdateDraft(generation, task.Id, box.Text, box.SelectionStart, box.SelectionLength);
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (CompositionGuard.ShouldSuppressKey(isComposing(), e.Key is VirtualKey.Enter or VirtualKey.Escape))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (isComposing()) return;
+            if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
+            var handled = e.Key == VirtualKey.Enter
+                ? listRename.Commit(generation, Model, task, box.Text)
+                : listRename.Cancel(generation, Model, task.Id);
+            if (handled)
+            {
+                activeRenameTask = null;
+                e.Handled = true;
+            }
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (listRename.Commit(generation, Model, task, box.Text, isBlur: true))
+                activeRenameTask = null;
+        };
+        // The clicks that go to the text aren't clicks on the row.
+        box.Tapped += (_, e) => e.Handled = true;
+        box.DoubleTapped += (_, e) => e.Handled = true;
+        box.Loaded += (_, _) =>
+        {
+            if (listRename.Generation != generation) return;
+            box.Focus(FocusState.Programmatic);
+            if (restoreSelection)
+            {
+                var start = Math.Clamp(listRename.SelectionStart, 0, box.Text.Length);
+                var length = Math.Clamp(listRename.SelectionLength, 0, box.Text.Length - start);
+                box.Select(start, length);
+            }
+            else
+            {
+                box.SelectAll();
+            }
+        };
+        return box;
+    }
+
+    private FrameworkElement WorkItemRow(TaskItem task, bool interactive = true)
     {
         var selected = Model.SelectedTaskId == task.Id;
         var chips = Ui.Row(6);
@@ -713,11 +831,27 @@ public sealed class ProjectView
         if (Model.ModuleOf(task) is { } module) chips.Children.Add(Parts.ModuleChip(module));
         foreach (var label in Model.LabelsOf(task)) chips.Children.Add(Parts.LabelChip(label));
         if (task.AgentSession.Holds()) chips.Children.Add(Parts.AgentChip(task));
+        var layout = Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban);
+        FrameworkElement title;
+        if (interactive && ListRenameSession.CanStart(Model.ProjectTab, layout) && Model.RenamingTaskId == task.Id) title = TitleField(task);
+        else
+        {
+            title = Ui.Text(task.Title, 14, null, task.Status == TaskStatus.Done ? Ui.TextSecondary : Ui.TextPrimary);
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+            if (interactive)
+            {
+                title.DoubleTapped += (_, e) =>
+                {
+                    if (ListRenameSession.TryBegin(Model, Model.ProjectTab, task, Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban)))
+                        e.Handled = true;
+                };
+            }
+        }
         var grid = Ui.Columns("auto,auto,auto,*,auto,auto",
             Parts.PriorityIcon(task.Priority, 14, task.Status == TaskStatus.Done).Width(18).Margin(0, 0, 8, 0),
             Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
             Ui.Text(Model.Identifier(task), 12, FontWeights.Medium, Ui.TextSecondary).Width(64),
-            Ui.Row(8, Parts.StatusIcon(task.Status), Ui.Text(task.Title, 14, null, task.Status == TaskStatus.Done ? Ui.TextSecondary : Ui.TextPrimary)),
+            Ui.Columns("auto,*", Parts.StatusIcon(task.Status).Margin(0, 0, 8, 0), title),
             chips,
             task.DueDate is { } due ? Parts.DueChip(due, task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null);
         var row = new Border
@@ -727,7 +861,24 @@ public sealed class ProjectView
             CornerRadius = new CornerRadius(4),
             Background = selected ? Ui.SubtleSecondary : Ui.Transparent,
         }.Id($"row-{Model.Identifier(task)}", task.Title);
-        SidebarView.Hover(row, selected);
+        if (interactive && Model.ProjectTab == ProjectTab.WorkItems)
+        {
+            var hovered = false;
+            void UpdateBackground()
+            {
+                var isSelected = Model.SelectedTaskId == task.Id;
+                row.Background = hovered
+                    ? (isSelected ? Ui.SubtleTertiary : Ui.SubtleSecondary)
+                    : (isSelected ? Ui.SubtleSecondary : Ui.Transparent);
+            }
+            row.PointerEntered += (_, _) => { hovered = true; UpdateBackground(); };
+            row.PointerExited += (_, _) => { hovered = false; UpdateBackground(); };
+            listRowUpdaters[task.Id] = UpdateBackground;
+        }
+        else
+        {
+            SidebarView.Hover(row, selected);
+        }
         row.Tapped += (_, _) =>
         {
             if (Model.ProjectTab == ProjectTab.WorkItems) Model.SelectedTaskId = task.Id;
@@ -742,6 +893,9 @@ public sealed class ProjectView
     private FrameworkElement ListLayout()
     {
         listDoneMotion.Stop();
+        listRowUpdaters.Clear();
+        listSelectedTaskId = Model.SelectedTaskId;
+        var visibleTaskIds = new HashSet<string>(StringComparer.Ordinal);
         var cutoff = Settings.Choice(SettingKey.DoneWindow, DoneWindow.Month).CutoffMillis();
         var doneDisplay = Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Expanded);
         var projectId = Model.SelectedProject?.Id;
@@ -818,7 +972,7 @@ public sealed class ProjectView
                     if (animateDone && previousDone == DoneDisplay.Expanded && tasks.Count > 0)
                     {
                         var closingRows = Ui.Column(4);
-                        foreach (var task in tasks.Take(8)) closingRows.Children.Add(WorkItemRow(task));
+                        foreach (var task in tasks.Take(8)) closingRows.Children.Add(WorkItemRow(task, interactive: false));
                         closingRows.Measure(new Size(measureWidth, double.PositiveInfinity));
                         var startH = Math.Min(closingRows.DesiredSize.Height, maxAnimHeight);
                         var shift = new TranslateTransform();
@@ -843,6 +997,7 @@ public sealed class ProjectView
                     var idx = 0;
                     foreach (var task in tasks)
                     {
+                        visibleTaskIds.Add(task.Id);
                         var rowEl = WorkItemRow(task);
                         if (idx < 7)
                         {
@@ -870,7 +1025,11 @@ public sealed class ProjectView
                 }
                 else
                 {
-                    foreach (var task in tasks) column.Children.Add(WorkItemRow(task));
+                    foreach (var task in tasks)
+                    {
+                        visibleTaskIds.Add(task.Id);
+                        column.Children.Add(WorkItemRow(task));
+                    }
                 }
                 continue;
             }
@@ -881,7 +1040,11 @@ public sealed class ProjectView
                 Ui.Caption(tasks.Count.ToString(CultureInfo.InvariantCulture)),
                 null,
                 add).Margin(10, 14, 4, 4).Id($"list-lane-{lane.Name}"));
-            foreach (var task in tasks) column.Children.Add(WorkItemRow(task));
+            foreach (var task in tasks)
+            {
+                visibleTaskIds.Add(task.Id);
+                column.Children.Add(WorkItemRow(task));
+            }
         }
         if (animatedPanels.Count > 0 || chevronRotations.Count > 0)
         {
@@ -954,9 +1117,13 @@ public sealed class ProjectView
             showDone.Click += (_, _) => Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Expanded);
             column.Children.Add(showDone);
         }
+        if (listRename.ReconcileVisible(Model, visibleTaskIds)) activeRenameTask = null;
         column.KeyDown += (_, e) =>
         {
-            if (e.Key == VirtualKey.Delete && Model.SelectedTask is { } task) Model.RequestDelete(task);
+            if (e.Key == VirtualKey.Delete
+                && ListRenameSession.ShouldHandleDeleteKey(Model.RenamingTaskId, e.OriginalSource is TextBox or RichEditBox)
+                && Model.SelectedTask is { } task)
+                Model.RequestDelete(task);
         };
         return column.Id("list-layout", "Work item list");
     }
