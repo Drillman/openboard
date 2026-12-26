@@ -5,25 +5,50 @@ public readonly record struct HeaderRenameOutcome(bool ShouldRename, string? New
     public static HeaderRenameOutcome None => new(false, null, false);
 }
 
-/// Inline project-name editing in the page header, keeping the header intact while the icon button is pressed.
+/// Generation-tracked inline project-name editing in the page header.
 public sealed class HeaderRenameState
 {
+    public long Generation { get; private set; }
     public bool IsRenaming { get; private set; }
-    public bool IsDeferredForIcon { get; private set; }
     public string? ProjectId { get; private set; }
     public string? OriginalName { get; private set; }
 
-    public void Begin(string projectId, string currentName)
+    public long Begin(string projectId, string currentName)
     {
+        Generation++;
         IsRenaming = true;
-        IsDeferredForIcon = false;
         ProjectId = projectId;
         OriginalName = currentName;
+        return Generation;
     }
 
-    public HeaderRenameOutcome Commit(string draft, bool redraw = true)
+    public bool IsActive(long generation, string projectId) =>
+        IsRenaming && generation == Generation && ProjectId == projectId;
+
+    public HeaderRenameOutcome Commit(long generation, string projectId, string draft, bool redraw = true)
+    {
+        if (!IsActive(generation, projectId)) return HeaderRenameOutcome.None;
+        return FinishCommit(draft, redraw);
+    }
+
+    public HeaderRenameOutcome Cancel(long generation, string projectId)
+    {
+        if (!IsActive(generation, projectId)) return HeaderRenameOutcome.None;
+        Reset();
+        return new HeaderRenameOutcome(false, null, true);
+    }
+
+    public HeaderRenameOutcome OnLostFocus(long generation, string projectId, string draft) =>
+        Commit(generation, projectId, draft, redraw: true);
+
+    public HeaderRenameOutcome OnLeavePage(string draft)
     {
         if (!IsRenaming) return HeaderRenameOutcome.None;
+        return FinishCommit(draft, redraw: false);
+    }
+
+    private HeaderRenameOutcome FinishCommit(string draft, bool redraw)
+    {
         var original = OriginalName;
         Reset();
         var trimmed = draft.Trim();
@@ -31,35 +56,10 @@ public sealed class HeaderRenameState
         return new HeaderRenameOutcome(false, null, redraw);
     }
 
-    public HeaderRenameOutcome Cancel()
-    {
-        if (!IsRenaming) return HeaderRenameOutcome.None;
-        Reset();
-        return new HeaderRenameOutcome(false, null, true);
-    }
-
-    public HeaderRenameOutcome OnLostFocus(string draft, bool iconPointerActive)
-    {
-        if (!IsRenaming) return HeaderRenameOutcome.None;
-        if (iconPointerActive)
-        {
-            IsDeferredForIcon = true;
-            return HeaderRenameOutcome.None;
-        }
-        return Commit(draft, redraw: true);
-    }
-
-    public HeaderRenameOutcome OnIconClick(string draft) => Commit(draft, redraw: true);
-
-    public HeaderRenameOutcome OnIconPressCancelled(string draft) =>
-        IsDeferredForIcon ? Commit(draft, redraw: true) : HeaderRenameOutcome.None;
-
-    public HeaderRenameOutcome OnLeavePage(string draft) => Commit(draft, redraw: false);
-
     private void Reset()
     {
+        Generation++;
         IsRenaming = false;
-        IsDeferredForIcon = false;
         ProjectId = null;
         OriginalName = null;
     }

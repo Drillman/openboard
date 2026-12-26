@@ -62,10 +62,12 @@ public sealed class ProjectView
     }
 
     private int headerTier;
+    private int renderedHeaderTier;
     private readonly HeaderRenameState headerRename = new();
     private TextBox? activeTitleBox;
     private Project? activeRenameProject;
-    private Button? activeHeaderIcon;
+    private ContentControl? activeTitleHost;
+    private TextBlock? activeTitleText;
     private bool iconPointerActive;
 
     public ProjectView(MainWindow shell)
@@ -77,7 +79,7 @@ public sealed class ProjectView
             var tier = HeaderTier(e.NewSize.Width);
             if (tier == headerTier) return;
             headerTier = tier;
-            if (Model.SelectedProject is { } current && openFilter is null && !headerRename.IsRenaming) RenderHeader(current);
+            if (Model.SelectedProject is { } current && openFilter is null && !headerRename.IsRenaming && !iconPointerActive) RenderHeader(current);
         };
         scroll.SizeChanged += (_, e) =>
         {
@@ -94,7 +96,11 @@ public sealed class ProjectView
         Grid.SetRow(content, 2);
         root.Children.Add(content);
         root.Id("project-page");
-        root.Unloaded += (_, _) => FlushListRenameOnLeave();
+        root.Unloaded += (_, _) =>
+        {
+            FlushListRenameOnLeave();
+            FlushHeaderRenameOnLeave();
+        };
     }
 
     private void FlushListRenameOnLeave()
@@ -119,8 +125,8 @@ public sealed class ProjectView
         if (leavingList) FlushListRenameOnLeave();
         if (!keepScroll) openFilter?.Hide();
         if (!keepScroll) FlushHeaderRenameOnLeave();
-        // Drawing the header again would drop a name being typed in it.
-        if ((openFilter is null || !keepScroll) && !headerRename.IsRenaming) RenderHeader(project);
+        // Drawing the header again would drop a name being typed in it or cancel an active icon press.
+        if ((openFilter is null || !keepScroll) && !headerRename.IsRenaming && !iconPointerActive) RenderHeader(project);
         lastPage = page;
         switch (Model.ProjectTab)
         {
@@ -182,37 +188,70 @@ public sealed class ProjectView
         {
             activeTitleBox = null;
             activeRenameProject = null;
+            if (activeTitleHost is { } host && activeTitleText is { } label)
+            {
+                if (outcome.ShouldRename && outcome.NewName is { } updatedName) label.Text = updatedName;
+                host.Content = label;
+            }
         }
-        if (outcome.ShouldRename && outcome.NewName is { } name) Model.RenameProject(project, name);
-        else if (outcome.ShouldRedraw && Model.SelectedProject is { } current) RenderHeader(current);
+        if (outcome.ShouldRename && outcome.NewName is { } name)
+        {
+            Model.RenameProject(project, name);
+            return;
+        }
+        if (outcome.ShouldRedraw && !iconPointerActive && Model.SelectedProject is { } current
+            && header.ActualWidth > 0 && HeaderTier(header.ActualWidth) != renderedHeaderTier)
+        {
+            RenderHeader(current);
+        }
     }
 
     private void FlushHeaderRenameOnLeave()
     {
+        iconPointerActive = false;
         if (!headerRename.IsRenaming || activeRenameProject is not { } project) return;
         var draft = activeTitleBox?.Text ?? "";
         ApplyHeaderRename(headerRename.OnLeavePage(draft), project);
     }
 
-    private TextBox TitleField(Project project)
+    private TextBox HeaderTitleField(Project project, long generation)
     {
-        var box = new TextBox { Text = project.Name, FontSize = 18, FontWeight = FontWeights.SemiBold, MinWidth = 220 }.Id("project-title-field", "Project name");
+        var box = new TextBox
+        {
+            Text = project.Name,
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
+            MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, 8, 0),
+        }.Id("project-title-field", "Project name");
         activeTitleBox = box;
         activeRenameProject = project;
+        var isComposing = Ui.TrackComposition(box);
         box.KeyDown += (_, e) =>
         {
+            if (CompositionGuard.ShouldSuppressKey(isComposing(), e.Key is VirtualKey.Enter or VirtualKey.Escape))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (isComposing()) return;
             if (e.Key is not (VirtualKey.Enter or VirtualKey.Escape)) return;
+            if (!headerRename.IsActive(generation, project.Id)) return;
             e.Handled = true;
-            var outcome = e.Key == VirtualKey.Enter ? headerRename.Commit(box.Text) : headerRename.Cancel();
+            var outcome = e.Key == VirtualKey.Enter
+                ? headerRename.Commit(generation, project.Id, box.Text)
+                : headerRename.Cancel(generation, project.Id);
             ApplyHeaderRename(outcome, project);
         };
         box.LostFocus += (_, _) =>
         {
-            var iconActive = iconPointerActive || activeHeaderIcon?.IsPressed == true;
-            ApplyHeaderRename(headerRename.OnLostFocus(box.Text, iconActive), project);
+            if (!headerRename.IsActive(generation, project.Id)) return;
+            ApplyHeaderRename(headerRename.OnLostFocus(generation, project.Id, box.Text), project);
         };
         box.Loaded += (_, _) =>
         {
+            if (!headerRename.IsActive(generation, project.Id) || !ReferenceEquals(activeTitleBox, box)) return;
             box.Focus(FocusState.Programmatic);
             box.SelectAll();
         };
@@ -226,6 +265,7 @@ public sealed class ProjectView
         header.RowDefinitions.Clear();
         var tab = Model.ProjectTab;
         var tier = header.ActualWidth > 0 ? HeaderTier(header.ActualWidth) : headerTier;
+        renderedHeaderTier = tier;
         var compact = tier >= 1;
         var iconAdd = tier >= 2;
         var twoRow = tier >= 3 && tab == ProjectTab.WorkItems;
@@ -236,15 +276,29 @@ public sealed class ProjectView
         header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (twoRow) header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
+        var titleHost = new ContentControl
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 0,
+        };
         var title = Ui.Text(project.Name, 20, FontWeights.SemiBold).Id("project-title").Margin(0, 0, 8, 0);
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         title.MaxLines = 1;
+        activeTitleHost = titleHost;
+        activeTitleText = title;
         title.DoubleTapped += (_, e) =>
         {
+            if (Model.SelectedProject is not { } current || current.Id != project.Id) return;
             e.Handled = true;
-            headerRename.Begin(project.Id, project.Name);
-            RenderHeader(project);
+            var generation = headerRename.Begin(current.Id, current.Name);
+            titleHost.Content = HeaderTitleField(current, generation);
         };
+        titleHost.Content = headerRename.IsRenaming && headerRename.ProjectId == project.Id
+            ? HeaderTitleField(project, headerRename.Generation)
+            : title;
+
         var icon = new Button
         {
             Content = Parts.ProjectIcon(project, 18),
@@ -252,33 +306,29 @@ public sealed class ProjectView
             Background = Ui.Transparent,
             BorderBrush = Ui.Transparent,
         }.Tip("Change icon").Id("project-icon");
-        activeHeaderIcon = icon;
         iconPointerActive = false;
+        void FinishCancelledIconPress()
+        {
+            if (!iconPointerActive) return;
+            iconPointerActive = false;
+            if (!headerRename.IsRenaming && Model.SelectedProject is { } current) RenderHeader(current);
+        }
         icon.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => iconPointerActive = true), true);
         icon.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => iconPointerActive = false), true);
-        icon.PointerCaptureLost += (_, _) =>
-        {
-            iconPointerActive = false;
-            if (!headerRename.IsDeferredForIcon) return;
-            shell.DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!headerRename.IsDeferredForIcon || activeRenameProject is not { } pending) return;
-                ApplyHeaderRename(headerRename.OnIconPressCancelled(activeTitleBox?.Text ?? ""), pending);
-            });
-        };
+        icon.PointerCanceled += (_, _) => FinishCancelledIconPress();
+        icon.PointerCaptureLost += (_, _) => FinishCancelledIconPress();
         icon.Click += (_, _) =>
         {
             iconPointerActive = false;
-            if (headerRename.IsRenaming && activeRenameProject is { } pending)
+            if (headerRename.IsRenaming && activeRenameProject is { } pending && pending.Id == project.Id)
             {
-                ApplyHeaderRename(headerRename.OnIconClick(activeTitleBox?.Text ?? ""), pending);
+                ApplyHeaderRename(headerRename.Commit(headerRename.Generation, pending.Id, activeTitleBox?.Text ?? ""), pending);
             }
-            Model.ChangeIcon(Model.SelectedProject ?? project);
+            if (Model.SelectedProject is { } current && current.Id == project.Id) Model.ChangeIcon(current);
         };
-        FrameworkElement projectTitle = headerRename.IsRenaming ? TitleField(project) : title;
         var crumbs = Ui.Columns("auto,*,auto,auto",
             icon.Margin(-4, 0, 4, 0),
-            projectTitle,
+            titleHost,
             compact ? null : Ui.Icon("", 10, Ui.TextTertiary).Margin(0, 0, 8, 0),
             compact ? null : Ui.Text(tab.Title(), 14, null, Ui.TextSecondary).Id("project-tab-title"));
         crumbs.VerticalAlignment = VerticalAlignment.Center;
@@ -293,7 +343,10 @@ public sealed class ProjectView
                 BorderBrush = Ui.Transparent,
             }.Tip("Show all work items").Id("scope-clear");
             clear.Click += (_, _) => Model.ModuleFilter = null;
-            var scopeRow = Ui.Row(6, crumbs, Parts.Chip(Ui.Icon("", 11, Ui.TextSecondary), scoped.Name).Id("scope-chip"), clear);
+            var scopeRow = Ui.Columns("*,auto,auto",
+                crumbs,
+                Parts.Chip(Ui.Icon("", 11, Ui.TextSecondary), scoped.Name).Id("scope-chip").Margin(6, 0, 0, 0),
+                clear.Margin(4, 0, 0, 0));
             scopeRow.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(scopeRow);
         }

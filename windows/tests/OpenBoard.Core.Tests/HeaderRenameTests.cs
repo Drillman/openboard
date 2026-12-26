@@ -9,60 +9,61 @@ public class HeaderRenameTests
     public void EnterSavesChangedNameAndRedrawsUnchangedOrBlank()
     {
         var state = new HeaderRenameState();
-        state.Begin("p1", "Website");
-        var renamed = state.Commit("  Web App  ");
+        var gen1 = state.Begin("p1", "Website");
+        var renamed = state.Commit(gen1, "p1", "  Web App  ");
         Assert.True(renamed.ShouldRename);
         Assert.Equal("Web App", renamed.NewName);
         Assert.False(state.IsRenaming);
 
-        state.Begin("p1", "Web App");
-        var unchanged = state.Commit("Web App");
+        var gen2 = state.Begin("p1", "Web App");
+        var unchanged = state.Commit(gen2, "p1", "Web App");
         Assert.False(unchanged.ShouldRename);
         Assert.True(unchanged.ShouldRedraw);
         Assert.False(state.IsRenaming);
 
-        state.Begin("p1", "Web App");
-        var blank = state.Commit("   ");
+        var gen3 = state.Begin("p1", "Web App");
+        var blank = state.Commit(gen3, "p1", "   ");
         Assert.False(blank.ShouldRename);
         Assert.True(blank.ShouldRedraw);
         Assert.False(state.IsRenaming);
     }
 
     [Fact]
-    public void EscapeCancelsWithoutSaving()
+    public void EscapeCancelsWithoutSavingAndRejectsTrailingBlur()
     {
         var state = new HeaderRenameState();
-        state.Begin("p1", "Website");
-        var cancelled = state.Cancel();
+        var gen = state.Begin("p1", "Website");
+        var cancelled = state.Cancel(gen, "p1");
         Assert.False(cancelled.ShouldRename);
         Assert.True(cancelled.ShouldRedraw);
         Assert.False(state.IsRenaming);
 
-        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus("Draft", iconPointerActive: false));
+        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus(gen, "p1", "Draft"));
     }
 
     [Fact]
-    public void LostFocusDefersWhenHeaderIconIsPressedSoIconClickStillFires()
+    public void StaleGenerationOrProjectIdCannotCommitOrCancelNewRename()
     {
         var state = new HeaderRenameState();
-        state.Begin("p1", "Website");
+        var gen1 = state.Begin("p1", "Website");
+        var gen2 = state.Begin("p2", "Mobile");
 
-        // Clicking the icon blurs the TextBox first; header must not rebuild yet.
-        var blur = state.OnLostFocus("Website", iconPointerActive: true);
-        Assert.Equal(HeaderRenameOutcome.None, blur);
+        Assert.False(state.IsActive(gen1, "p1"));
+        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus(gen1, "p1", "Stale"));
+        Assert.Equal(HeaderRenameOutcome.None, state.Commit(gen1, "p1", "Stale"));
+        Assert.Equal(HeaderRenameOutcome.None, state.Cancel(gen1, "p1"));
+        Assert.Equal(HeaderRenameOutcome.None, state.Commit(gen2, "p1", "Wrong Project"));
         Assert.True(state.IsRenaming);
-        Assert.True(state.IsDeferredForIcon);
+        Assert.Equal("p2", state.ProjectId);
 
-        // When Click fires on the icon, the pending edit finishes and redraws without losing the click.
-        var click = state.OnIconClick("Website");
-        Assert.False(click.ShouldRename);
-        Assert.True(click.ShouldRedraw);
+        var committed = state.Commit(gen2, "p2", "Mobile App");
+        Assert.True(committed.ShouldRename);
+        Assert.Equal("Mobile App", committed.NewName);
         Assert.False(state.IsRenaming);
-        Assert.False(state.IsDeferredForIcon);
     }
 
     [Fact]
-    public void ClickingIconAfterTypingCommitsRenameAndOpensIconPickerOnModel()
+    public void LostFocusCommitsRenameImmediatelyBeforeIconPickerOpens()
     {
         using var temp = new TempStore(seeded: true);
         var model = temp.Model();
@@ -70,46 +71,49 @@ public class HeaderRenameTests
         model.Destination = Destination.Project(project.Id);
 
         var state = new HeaderRenameState();
-        state.Begin(project.Id, project.Name);
-        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus("Renamed Web", iconPointerActive: true));
+        var gen = state.Begin(project.Id, project.Name);
+        var blur = state.OnLostFocus(gen, project.Id, "Renamed Web");
+        Assert.True(blur.ShouldRename);
+        Assert.Equal("Renamed Web", blur.NewName);
+        Assert.False(state.IsRenaming);
 
-        var click = state.OnIconClick("Renamed Web");
-        Assert.True(click.ShouldRename);
-        Assert.Equal("Renamed Web", click.NewName);
-        model.RenameProject(project, click.NewName!);
+        model.RenameProject(project, blur.NewName!);
         model.ChangeIcon(model.SelectedProject!);
 
         Assert.Equal("Renamed Web", model.SelectedProject!.Name);
         Assert.Equal(project.Id, model.IconEditorProjectId);
+        // Duplicate commit when icon click fires after blur is a no-op.
+        Assert.Equal(HeaderRenameOutcome.None, state.Commit(gen, project.Id, "Renamed Web"));
     }
 
     [Fact]
-    public void DraggingOffIconCommitsDeferredBlur()
+    public void LeavingPageOrSwitchingToHomeCommitsOriginalProjectOnce()
     {
-        var state = new HeaderRenameState();
-        state.Begin("p1", "Website");
-        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus("Updated", iconPointerActive: true));
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var project = model.Projects[0];
+        model.Destination = Destination.Project(project.Id);
 
-        var cancelledPress = state.OnIconPressCancelled("Updated");
-        Assert.True(cancelledPress.ShouldRename);
-        Assert.Equal("Updated", cancelledPress.NewName);
-        Assert.False(state.IsRenaming);
-    }
-
-    [Fact]
-    public void LeavingPageCommitsWithoutRedrawingPreviousHeader()
-    {
         var state = new HeaderRenameState();
-        state.Begin("p1", "Website");
-        var leave = state.OnLeavePage("Website");
-        Assert.False(leave.ShouldRename);
+        var gen = state.Begin(project.Id, project.Name);
+        model.Destination = Destination.Home;
+        var leave = state.OnLeavePage("Portal");
+        Assert.True(leave.ShouldRename);
+        Assert.Equal("Portal", leave.NewName);
         Assert.False(leave.ShouldRedraw);
         Assert.False(state.IsRenaming);
 
-        state.Begin("p1", "Website");
-        var leaveChanged = state.OnLeavePage("Portal");
-        Assert.True(leaveChanged.ShouldRename);
-        Assert.Equal("Portal", leaveChanged.NewName);
-        Assert.False(leaveChanged.ShouldRedraw);
+        model.RenameProject(project, leave.NewName!);
+        Assert.Equal("Portal", temp.Store.Projects(false).First(item => item.Id == project.Id).Name);
+
+        // Late blur from detached textbox cannot commit again.
+        Assert.Equal(HeaderRenameOutcome.None, state.OnLostFocus(gen, project.Id, "Stale"));
+    }
+
+    [Fact]
+    public void ImeCompositionSuppressesHeaderEnterAndEscape()
+    {
+        Assert.True(CompositionGuard.ShouldSuppressKey(isComposing: true, isEnterOrEscape: true));
+        Assert.False(CompositionGuard.ShouldSuppressKey(isComposing: false, isEnterOrEscape: true));
     }
 }
