@@ -63,6 +63,7 @@ public sealed class ProjectView
 
     private int headerTier;
     private int renderedHeaderTier;
+    private bool headerRefreshSkipped;
     private readonly HeaderRenameState headerRename = new();
     private TextBox? activeTitleBox;
     private Project? activeRenameProject;
@@ -126,7 +127,11 @@ public sealed class ProjectView
         if (!keepScroll) openFilter?.Hide();
         if (!keepScroll) FlushHeaderRenameOnLeave();
         // Drawing the header again would drop a name being typed in it or cancel an active icon press.
-        if ((openFilter is null || !keepScroll) && !headerRename.IsRenaming && !iconPointerActive) RenderHeader(project);
+        if (openFilter is null || !keepScroll)
+        {
+            if (headerRename.IsRenaming || iconPointerActive) headerRefreshSkipped = true;
+            else RenderHeader(project);
+        }
         lastPage = page;
         switch (Model.ProjectTab)
         {
@@ -200,7 +205,7 @@ public sealed class ProjectView
             return;
         }
         if (outcome.ShouldRedraw && !iconPointerActive && Model.SelectedProject is { } current
-            && header.ActualWidth > 0 && HeaderTier(header.ActualWidth) != renderedHeaderTier)
+            && (headerRefreshSkipped || (header.ActualWidth > 0 && HeaderTier(header.ActualWidth) != renderedHeaderTier)))
         {
             RenderHeader(current);
         }
@@ -260,6 +265,7 @@ public sealed class ProjectView
 
     private void RenderHeader(Project project)
     {
+        headerRefreshSkipped = false;
         header.Children.Clear();
         header.ColumnDefinitions.Clear();
         header.RowDefinitions.Clear();
@@ -324,6 +330,7 @@ public sealed class ProjectView
             {
                 ApplyHeaderRename(headerRename.Commit(headerRename.Generation, pending.Id, activeTitleBox?.Text ?? ""), pending);
             }
+            if (headerRefreshSkipped && !headerRename.IsRenaming && Model.SelectedProject is { } refreshed) RenderHeader(refreshed);
             if (Model.SelectedProject is { } current && current.Id == project.Id) Model.ChangeIcon(current);
         };
         var crumbs = Ui.Columns("auto,*,auto,auto",
