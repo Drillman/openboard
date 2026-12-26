@@ -857,7 +857,7 @@
     <value>تقدّم المشروع</value>
   </data>
   <data name="Project_InProgressCount" xml:space="preserve">
-    <value>{0} قيد التنفيذ</value>
+    <value>قيد التنفيذ: {0}</value>
   </data>
   <data name="Project_CompleteRatio" xml:space="preserve">
     <value>اكتمل {0} من {1}</value>
@@ -914,7 +914,7 @@
     <value>مهمة جديدة</value>
   </data>
   <data name="Board_OlderHidden" xml:space="preserve">
-    <value>{0} أقدم مخفية · {1}</value>
+    <value>أقدم مخفية: {0} · {1}</value>
   </data>
   <data name="Board_AddTaskToLane" xml:space="preserve">
     <value>إضافة مهمة إلى {0}</value>
