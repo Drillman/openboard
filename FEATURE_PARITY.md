@@ -28,7 +28,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 104 | 11 | 12 | 127 |
-| Windows | 91 | 25 | 11 | 127 |
+| Windows | 92 | 24 | 11 | 127 |
 | Linux | 41 | 52 | 34 | 127 |
 
 Headline gaps:
@@ -73,7 +73,7 @@ Headline gaps:
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ◐ suggestion placeholder + live hint; key box takes 10 chars, core refuses over 5 on Create | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
 | Rename project inline | ✅ double-click title, ⌃⌘R, menu | ◐ sidebar header only (not page header) | ◐ project form only |
 | One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, dots, Home tiles, list (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
-| Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ◐ ↑↓ reorder, no drag | ◐ no manage page; restore only inside Settings |
+| Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ drag reorder, or ↑↓ buttons | ◐ no manage page; restore only inside Settings |
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
 | Delete project with confirmation | ✅ cascading-delete warning | ✅ | ✅ |
 | Project Settings | ◐ name/key/notes/repo/icon/label renames/new label atomic on Save; label color and delete write immediately | ◐ labels write immediately; refused key does not roll them back | ◐ name/key/icon/theme only; no notes, repo, or label editing |
@@ -280,8 +280,8 @@ binary on all three platforms, and the GUIs above simply don't expose them.
 - The window opens at 1320×840 scaled to the display, with an 800×560 minimum.
   It responds to fullscreen changes but has no F11 toggle. Store errors appear in an InfoBar.
 - The sidebar pager switches projects past 30% or on a flick. Folding a section affects
-  all projects. Drag pinned rows to reorder them. Use the arrows in Manage Projects to
-  reorder projects.
+  all projects. Drag pinned rows to reorder them. Drag projects in Manage Projects,
+  or use its arrows, to reorder them.
 - Rename a project or change its icon from the sidebar header. The New Project form
   accepts up to ten characters in the key field. The core enforces five alphanumeric
   characters at most when saving.
