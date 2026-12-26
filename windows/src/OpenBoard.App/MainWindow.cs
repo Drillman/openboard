@@ -33,6 +33,7 @@ public sealed class MainWindow : Window
     private readonly MenuBar menuBar = new();
     private readonly Grid titleBar = new() { Height = 48 };
     // SemiBold, so the wordmark doesn't read as another menu and still matches the rest of the Windows UI. Same weight in both themes.
+    private readonly Image titleBarIcon = new() { Width = 16, Height = 16, Margin = new Thickness(16, 0, 10, 0) };
     private readonly TextBlock titleBarName = Ui.Text("OpenBoard", 14, FontWeights.SemiBold).Margin(0, 0, 12, 0);
     private readonly Border sidebarOutline = new()
     {
@@ -204,7 +205,7 @@ public sealed class MainWindow : Window
         Root.Children.Add(Backdrop.Element);
         Grid.SetRowSpan(Backdrop.Element, 2);
 
-        var icon = new Image { Width = 16, Height = 16, Source = AppIcon.Source(Settings), Margin = new Thickness(16, 0, 10, 0) };
+        titleBarIcon.Source = AppIcon.Source(Settings);
         sidebarOutline.Child = sidebarRail;
         sidebarOutline.BorderBrush = sidebarRail.Background = Ui.TextPrimary;
         sidebarToggleButton.Content = sidebarOutline;
@@ -223,7 +224,7 @@ public sealed class MainWindow : Window
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
         titleBar.Background = Ui.Solid(Colors.Transparent);
-        titleBar.Children.Add(icon);
+        titleBar.Children.Add(titleBarIcon);
         Grid.SetColumn(titleBarName, 1);
         titleBar.Children.Add(titleBarName);
         Grid.SetColumn(sidebarToggleButton, 2);
@@ -802,6 +803,7 @@ public sealed class MainWindow : Window
         if (key is SettingKey.AppIcon or SettingKey.AppIconLook)
         {
             AppIcon.Apply(this, Settings);
+            titleBarIcon.Source = AppIcon.Source(Settings);
             return;
         }
         if (key is SettingKey.LastProjectId or SettingKey.LastBackupAt or SettingKey.WindowBounds or SettingKey.SidebarWidth or SettingKey.InspectorWidth) return;

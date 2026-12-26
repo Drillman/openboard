@@ -33,6 +33,7 @@ public sealed class SettingsWindow : Window
         HorizontalScrollMode = ScrollMode.Disabled,
         HorizontalContentAlignment = HorizontalAlignment.Left,
     };
+    private readonly Image titleBarIcon = new() { Width = 16, Height = 16 };
     private readonly TextBlock caption = Ui.Caption("Settings");
     private readonly TextBox searchBox = new() { PlaceholderText = "Search settings" };
     private readonly Dictionary<string, Border> settingCards = new();
@@ -55,7 +56,8 @@ public sealed class SettingsWindow : Window
 
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var titleBar = Ui.Row(12, new Image { Width = 16, Height = 16, Source = AppIcon.Source(Settings) }, caption);
+        titleBarIcon.Source = AppIcon.Source(Settings);
+        var titleBar = Ui.Row(12, titleBarIcon, caption);
         titleBar.Margin = new Thickness(16, 0, 0, 0);
         titleBar.VerticalAlignment = VerticalAlignment.Center;
         var drag = new Grid { Background = Ui.Transparent };
@@ -194,7 +196,11 @@ public sealed class SettingsWindow : Window
     private void OnSettingChanged(string key)
     {
         if (key == SettingKey.Appearance) root.RequestedTheme = shell.Root.RequestedTheme;
-        if (key is SettingKey.AppIcon or SettingKey.AppIconLook) AppIcon.Apply(this, Settings);
+        if (key is SettingKey.AppIcon or SettingKey.AppIconLook)
+        {
+            AppIcon.Apply(this, Settings);
+            titleBarIcon.Source = AppIcon.Source(Settings);
+        }
         if (key is SettingKey.LastBackupAt or SettingKey.BoardPrefs || BoardSettings.IsKey(key))
             DispatcherQueue.TryEnqueue(Render);
     }
@@ -568,7 +574,7 @@ public sealed class SettingsWindow : Window
         }
         settingCards[SettingEntry.AppIcon.Id] = iconCard;
         yield return iconCard;
-        yield return Footnote("The title bar and taskbar icon change right away.");
+        yield return Footnote("The title bar, Alt+Tab, and unpinned taskbar icons change right away; pinned shortcuts keep their shortcut icon.");
     }
 }
 
