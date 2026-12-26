@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OpenBoard.Core;
@@ -16,6 +18,7 @@ public sealed class Presenter
     private bool promptUnsaved;
     private TaskSheet.SheetSession? sheetSession;
     private TaskDraft? sheetBaseline;
+    private readonly ConditionalWeakTable<ContentDialog, object> preparedDialogs = new();
     public bool IsOpen => current is not null || isPlainDialogOpen;
     private readonly InfoBar errorBar = new() { Severity = InfoBarSeverity.Error, IsClosable = true, MaxWidth = 560 };
 
@@ -157,41 +160,58 @@ public sealed class Presenter
 
     private void AttachDismissHandlers(ContentDialog dialog)
     {
-        var basePopupCount = 2;
-        dialog.PreviewKeyDown += (_, e) =>
+        if (!preparedDialogs.TryAdd(dialog, new object())) return;
+        var ownPopups = new HashSet<Popup>();
+        bool HasChildPopup() => dialog.XamlRoot is { } xamlRoot
+            && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Any(popup => !ownPopups.Contains(popup));
+
+        // Preserve native Escape/Close behavior on plain dialogs; intercept only TaskSheet's unsaved-edit flow.
+        if (dialog.Tag is TaskSheet.SheetSession)
         {
-            if (e.Key != VirtualKey.Escape) return;
-            if (dialog.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > basePopupCount) return;
-            e.Handled = true;
-            if (!TryCloseSheet(dialog)) return;
-            dialog.Hide();
-        };
-        dialog.CloseButtonClick += (_, e) =>
-        {
-            if (!TryCloseSheet(dialog)) e.Cancel = true;
-        };
+            dialog.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != VirtualKey.Escape) return;
+                if (HasChildPopup()) return;
+                e.Handled = true;
+                if (!TryCloseSheet(dialog)) return;
+                dialog.Hide();
+            };
+            dialog.CloseButtonClick += (_, e) =>
+            {
+                if (!TryCloseSheet(dialog)) e.Cancel = true;
+            };
+        }
 
         PointerEventHandler? backdropHandler = null;
         var hookedTargets = new List<UIElement>();
+        var clickSession = new OutsideClickSession();
         dialog.Opened += (_, _) =>
         {
             if (backdropHandler is not null || dialog.XamlRoot is not { } root) return;
             var card = FindNamedDescendant(dialog, "BackgroundElement") ?? (FrameworkElement)dialog;
             var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root);
-            basePopupCount = Math.Max(1, popups.Count);
-            ulong decided = 0;
+            ownPopups.Clear();
+            foreach (var popup in popups) ownPopups.Add(popup);
+            clickSession.Reset();
             backdropHandler = (_, e) =>
             {
-                // The same click reaches every element hooked below; the first one decides, so a dialog
-                // that asks before closing asks once.
+                if (dialog.XamlRoot is null) return;
+                // The same click reaches every element hooked below; deduplicate by pointer + timestamp
+                // and guard against duplicate dismissals once closing starts.
                 var click = e.GetCurrentPoint(null);
-                if (click.Timestamp == decided) return;
-                decided = click.Timestamp;
-                var menuIsOpen = dialog.XamlRoot is { } xamlRoot && VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Count > basePopupCount;
                 var point = click.Position;
                 var origin = card.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
-                if (!OutsideClick.Closes(shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick), menuIsOpen,
-                    point.X - origin.X, point.Y - origin.Y, card.ActualWidth, card.ActualHeight, dialog.Tag as Func<bool>)) return;
+                if (!clickSession.TryDismiss(
+                        click.PointerId,
+                        click.Timestamp,
+                        shell.Settings.Bool(SettingKey.DismissDialogsOnOutsideClick),
+                        HasChildPopup(),
+                        point.X - origin.X,
+                        point.Y - origin.Y,
+                        card.ActualWidth,
+                        card.ActualHeight,
+                        dialog.Tag as Func<bool>))
+                    return;
                 if (dialog.Tag is TaskSheet.SheetSession session && !session.IsClean()) promptUnsaved = true;
                 e.Handled = true;
                 dialog.Hide();
@@ -214,6 +234,8 @@ public sealed class Presenter
         };
         dialog.Closed += (_, _) =>
         {
+            ownPopups.Clear();
+            clickSession.Reset();
             if (backdropHandler is null) return;
             foreach (var target in hookedTargets)
             {
