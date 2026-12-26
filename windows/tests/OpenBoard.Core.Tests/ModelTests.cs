@@ -11,11 +11,90 @@ public class ModelTests
     [InlineData("a", 0, 1)]
     [InlineData("x", 1, 2)]
     [InlineData("new", 2, 4)]
+    [InlineData("new", 99, 4)]
     [InlineData("a", -1, 1)]
     [InlineData("x", -1, 1)]
     public void SwimlaneSlotsRespectOtherRows(string id, int slot, int expected)
     {
         Assert.Equal(expected, AppModel.SwimlaneIndex(["first", "a", "x", "b", "last"], ["a", "b"], id, slot));
+    }
+
+    [Fact]
+    public void SwimlaneIndexHandlesEmptyMovingOnlyAndFilteredCells()
+    {
+        // Empty cell in the same lane keeps original index; cross-lane appends to the end.
+        Assert.Equal(1, AppModel.SwimlaneIndex(["first", "a", "last"], [], "a", 0));
+        Assert.Equal(3, AppModel.SwimlaneIndex(["first", "a", "last"], [], "new", 0));
+
+        // Moving-only cell stays at its original index even with oversized slot.
+        Assert.Equal(1, AppModel.SwimlaneIndex(["first", "a", "last"], ["a"], "a", 0));
+        Assert.Equal(1, AppModel.SwimlaneIndex(["first", "a", "last"], ["a"], "a", 5));
+
+        // Filtered-out tasks (e.g. Done tasks outside DoneWindow) stay undisturbed when anchoring to visible cards.
+        Assert.Equal(3, AppModel.SwimlaneIndex(["old-done", "a", "hidden-done", "b"], ["a", "b"], "new", 1));
+        Assert.Equal(4, AppModel.SwimlaneIndex(["old-done", "a", "hidden-done", "b"], ["a", "b"], "new", 2));
+    }
+
+    [Fact]
+    public void MoveTaskInSwimlanePersistsOrderAndAbortsWhenReassignmentFails()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var project = model.Projects[0];
+        model.Destination = Destination.Project(project.Id);
+
+        var lane = model.Lanes.First(item => item.Status == TaskStatus.Todo);
+        var t1 = temp.Store.CreateTask(lane.Id, "Swim A", false);
+        var t2 = temp.Store.CreateTask(lane.Id, "Swim B", false);
+        var t3 = temp.Store.CreateTask(lane.Id, "Swim C", false);
+        temp.Store.UpdateTask(t1 with { Priority = Priority.High });
+        temp.Store.UpdateTask(t2 with { Priority = Priority.Low });
+        temp.Store.UpdateTask(t3 with { Priority = Priority.High });
+        model.Reload();
+
+        var fresh1 = model.Tasks.First(item => item.Id == t1.Id);
+        var fresh3 = model.Tasks.First(item => item.Id == t3.Id);
+        var highCell = model.TasksIn(lane).Where(item => item.Priority == Priority.High).Select(item => item.Id).ToList();
+        var highCount = highCell.Count;
+
+        // Reorder within the High priority row in the same lane and verify persistence after reload.
+        var ok = model.MoveTaskInSwimlane(fresh1, lane, highCell, highCount - 1, SwimlaneGroup.Priority, Priority.High, null, null);
+        Assert.True(ok);
+        model.Reload();
+        var afterHigh = model.TasksIn(lane).Where(item => item.Priority == Priority.High).Select(item => item.Id).ToList();
+        Assert.True(afterHigh.IndexOf(t1.Id) > afterHigh.IndexOf(t3.Id));
+
+        // Overlapping labels: moving a multi-label task from one label row to another drops only the source label.
+        var labelA = model.Labels[0];
+        var labelB = model.Labels[1];
+        temp.Store.SetTaskLabels(t1.Id, [labelA.Id, labelB.Id]);
+        model.Reload();
+        var multi = model.Tasks.First(item => item.Id == t1.Id);
+        var labelBCell = model.TasksIn(lane).Where(item => item.LabelIds.Contains(labelB.Id)).Select(item => item.Id).ToList();
+        Assert.True(model.MoveTaskInSwimlane(multi, lane, labelBCell, 0, SwimlaneGroup.Label, null, labelA.Id, labelB.Id));
+        var updatedMulti = temp.Store.Tasks(project.Id).First(item => item.Id == t1.Id);
+        Assert.DoesNotContain(labelA.Id, updatedMulti.LabelIds);
+        Assert.Contains(labelB.Id, updatedMulti.LabelIds);
+
+        // Collapsed Done target moves cross-lane task to top of Done lane (index 0).
+        var doneLane = model.Lanes.First(item => item.Status == TaskStatus.Done);
+        var collapsedOk = model.MoveTaskInSwimlane(fresh3, doneLane, [], 0, SwimlaneGroup.Priority, Priority.High, null, null, collapsedTarget: true);
+        Assert.True(collapsedOk);
+        Assert.Equal(t3.Id, model.TasksIn(doneLane)[0].Id);
+
+        // Failed reassignment (invalid module ID) must abort before moving the task.
+        var fresh2 = model.Tasks.First(item => item.Id == t2.Id);
+        var otherLane = model.Lanes.First(item => item.Id != lane.Id && item.Status != TaskStatus.Done);
+        var failed = model.MoveTaskInSwimlane(fresh2, otherLane, [], 0, SwimlaneGroup.Module, null, null, "nonexistent-module-id");
+        Assert.False(failed);
+        Assert.Equal(lane.Id, temp.Store.Tasks(project.Id).First(item => item.Id == t2.Id).LaneId);
+
+        // Failed lane move after reassignment must roll back the grouping field and reload cleanly.
+        var bogusLane = new Lane { Id = "missing-lane", ProjectId = project.Id, Name = "Missing", Status = TaskStatus.Doing };
+        var moveFailed = model.MoveTaskInSwimlane(fresh2, bogusLane, [], 0, SwimlaneGroup.Priority, Priority.Urgent, null, null);
+        Assert.False(moveFailed);
+        Assert.Equal(Priority.Low, temp.Store.Tasks(project.Id).First(item => item.Id == t2.Id).Priority);
+        Assert.Equal(lane.Id, temp.Store.Tasks(project.Id).First(item => item.Id == t2.Id).LaneId);
     }
 
     [Fact]
