@@ -28,7 +28,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 104 | 11 | 12 | 127 |
-| Windows | 89 | 26 | 12 | 127 |
+| Windows | 90 | 25 | 12 | 127 |
 | Linux | 41 | 52 | 34 | 127 |
 
 Headline gaps:
