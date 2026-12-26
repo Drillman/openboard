@@ -81,6 +81,20 @@ public sealed record ItemLink
     public long CreatedAt { get; set; }
 }
 
+/// A link a connector made from a work item to one outside, like a GitHub issue.
+public sealed record OutsideLink
+{
+    public string Id { get; set; } = "";
+    public string TaskId { get; set; } = "";
+    public string Connector { get; set; } = "";
+    public string OutsideId { get; set; } = "";
+    public string Url { get; set; } = "";
+
+    /// The address to open, only when it's a web one: a connector could save anything here.
+    public Uri? WebAddress =>
+        Uri.TryCreate(Url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) ? uri : null;
+}
+
 public sealed record Attachment
 {
     public string Id { get; set; } = "";
