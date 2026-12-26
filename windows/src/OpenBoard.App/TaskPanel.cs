@@ -125,10 +125,15 @@ public sealed class TaskPanel
         saveTitle = SaveButton(SaveText).Id("panel-save-title");
         saveNotes = SaveButton(SaveText).Id("panel-save-notes");
         attachImage = Ui.IconButton("\uEB9F", "Attach local image (Ctrl+Shift+G)", AttachImageAsync, 12).Id("panel-attach-image");
+        var isTitleComposing = Ui.TrackComposition(title, TextEdited);
         title.Id("panel-title");
-        title.TextChanged += (_, _) => TextEdited();
+        title.TextChanged += (_, _) =>
+        {
+            if (!isTitleComposing()) TextEdited();
+        };
         title.KeyDown += (_, e) =>
         {
+            if (isTitleComposing()) return;
             if (e.Key == VirtualKey.Enter)
             {
                 e.Handled = true;

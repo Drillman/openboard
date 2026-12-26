@@ -1019,6 +1019,7 @@ public sealed class BoardView
         if (addingLane)
         {
             var box = new TextBox { PlaceholderText = "Lane name", Width = width }.Id("add-lane-name");
+            var isComposing = Ui.TrackComposition(box);
             var done = false;
             void Finish(bool save)
             {
@@ -1030,6 +1031,7 @@ public sealed class BoardView
             }
             box.KeyDown += (_, e) =>
             {
+                if (isComposing()) return;
                 if (e.Key == VirtualKey.Enter) { Finish(true); e.Handled = true; }
                 if (e.Key == VirtualKey.Escape) { Finish(false); e.Handled = true; }
             };
@@ -1085,10 +1087,12 @@ public sealed class BoardView
             AcceptsReturn = false,
             TextWrapping = TextWrapping.Wrap,
         }.Id($"new-task-field-{lane.Name}");
+        var isComposing = Ui.TrackComposition(box);
         var finished = false;
         inlineDraft = (lane, box, () => finished = true);
         box.KeyDown += (_, e) =>
         {
+            if (isComposing()) return;
             if (e.Key == VirtualKey.Enter)
             {
                 e.Handled = true;
@@ -1274,9 +1278,11 @@ public sealed class BoardView
     private FrameworkElement TitleField(TaskItem task)
     {
         var box = new TextBox { Text = task.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Medium }.Id("card-rename");
+        var isComposing = Ui.TrackComposition(box);
         var done = false;
         box.KeyDown += (_, e) =>
         {
+            if (isComposing()) return;
             if (e.Key == VirtualKey.Enter)
             {
                 done = true;
