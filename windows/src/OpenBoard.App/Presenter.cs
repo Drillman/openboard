@@ -29,12 +29,9 @@ public sealed class Presenter
         errorBar.Margin = new Thickness(0, 56, 0, 0);
         errorBar.IsOpen = false;
         errorBar.Closed += (_, _) => errorBar.Visibility = Visibility.Collapsed;
-        shell.Root.Loaded += (_, _) =>
-        {
-            Grid.SetRowSpan(errorBar, 2);
-            Canvas.SetZIndex(errorBar, 100);
-            shell.Root.Children.Add(errorBar);
-        };
+        Grid.SetRowSpan(errorBar, 2);
+        Canvas.SetZIndex(errorBar, 100);
+        shell.Root.Children.Add(errorBar);
     }
 
     private AppModel Model => shell.Model;
