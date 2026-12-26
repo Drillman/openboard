@@ -28,7 +28,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
 | macOS | 104 | 11 | 12 | 127 |
-| Windows | 94 | 22 | 11 | 127 |
+| Windows | 95 | 21 | 11 | 127 |
 | Linux | 41 | 52 | 34 | 127 |
 
 Headline gaps:
@@ -71,7 +71,7 @@ Headline gaps:
 |---|---|---|---|
 | Create project | ✅ draft page slid in past last project | ✅ draft page slid in past last project | ◐ modal form |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ◐ suggestion placeholder + live hint; key box takes 10 chars, core refuses over 5 on Create | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
-| Rename project inline | ✅ double-click title, ⌃⌘R, menu | ◐ sidebar header only (not page header) | ◐ project form only |
+| Rename project inline | ✅ double-click title, ⌃⌘R, menu | ✅ double-click the name in the sidebar or page header, Ctrl+Alt+R, menu; a click on either icon changes it | ◐ project form only |
 | One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, dots, Home tiles, list (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
 | Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ drag reorder, or ↑↓ buttons | ◐ no manage page; restore only inside Settings |
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
@@ -282,7 +282,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
 - The sidebar pager switches projects past 30% or on a flick. Folding a section affects
   all projects. Drag pinned rows to reorder them. Drag projects in Manage Projects,
   or use its arrows, to reorder them.
-- Rename a project or change its icon from the sidebar header. The New Project form
+- Rename a project or change its icon from the sidebar or page header. The New Project form
   accepts up to ten characters in the key field. The core enforces five alphanumeric
   characters at most when saving.
 - Board lanes range from 240 to 380 pixels. Titles wrap to four lines. List rows show
