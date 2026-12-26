@@ -1335,7 +1335,7 @@
     <value>ملمس التحبيب</value>
   </data>
   <data name="ThemeEditor_GrainOff" xml:space="preserve">
-    <value>التحبيب</value>
+    <value>التحبيب · متوقف</value>
   </data>
   <data name="ThemeEditor_GrainPercent" xml:space="preserve">
     <value>التحبيب · {0}%</value>
@@ -1970,7 +1970,7 @@
     <comment>{0}: number of done tasks not listed.</comment>
   </data>
   <data name="Project_ShowDoneLanes" xml:space="preserve">
-    <value>إظهار أعمدة المكتملة</value>
+    <value>إظهار أعمدة المكتمل</value>
     <comment>Tooltip.</comment>
   </data>
   <data name="Recovery_Title" xml:space="preserve">
