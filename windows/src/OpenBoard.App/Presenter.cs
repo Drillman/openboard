@@ -102,6 +102,7 @@ public sealed class Presenter
         shownKey = key;
         sheetSession = dialog.Tag as TaskSheet.SheetSession;
         promptUnsaved = false;
+        using var _ = shell.HideOwnedSecondary();
         try
         {
             await dialog.ShowAsync();
@@ -277,6 +278,7 @@ public sealed class Presenter
         }
         Prepare(dialog);
         isPlainDialogOpen = true;
+        using var _ = shell.HideOwnedSecondary();
         try
         {
             return await dialog.ShowAsync();

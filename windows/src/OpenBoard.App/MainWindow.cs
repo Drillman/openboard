@@ -124,6 +124,12 @@ public sealed class MainWindow : Window
     private string? shownProjectId;
     private bool shownInspector;
     private SettingsWindow? settingsWindow;
+    private SettingsWindow? hiddenSecondary;
+    private bool hiddenSecondaryClosed;
+    private Windows.Foundation.TypedEventHandler<object, WindowEventArgs>? hiddenSecondaryClosedHandler;
+    private int ownedSecondaryHideDepth;
+    internal Window? OwnedSecondaryWindow => settingsWindow;
+    internal bool IsClosing { get; private set; }
 
     public MainWindow(AppModel model, Launch launch)
     {
@@ -175,8 +181,10 @@ public sealed class MainWindow : Window
         backups.Tick += (_, _) => RunBackup();
         backups.Start();
         if (!launch.IsTest) RunBackup();
+        AppWindow.Closing += (_, _) => IsClosing = true;
         Closed += (_, _) =>
         {
+            IsClosing = true;
             SaveBounds();
             poll.Stop();
             backups.Stop();
@@ -862,7 +870,77 @@ public sealed class MainWindow : Window
 
     public string? LastError { get; set; }
 
-    public void ShowError(string message) => EnsurePresenter().ShowError(message);
+    public void ShowError(string message)
+    {
+        LastError = message;
+        if (settingsWindow is { IsVisibleForErrors: true } settings) settings.ShowError(message);
+        else EnsurePresenter().ShowError(message);
+    }
+
+    internal IDisposable HideOwnedSecondary()
+    {
+        if (ownedSecondaryHideDepth == 0 && settingsWindow is { } secondary)
+        {
+            var wasVisible = false;
+            try { wasVisible = secondary.AppWindow.IsVisible; }
+            catch (System.Runtime.InteropServices.COMException) { }
+            if (wasVisible)
+            {
+                hiddenSecondary = secondary;
+                hiddenSecondaryClosed = false;
+                hiddenSecondaryClosedHandler = (_, _) => hiddenSecondaryClosed = true;
+                secondary.Closed += hiddenSecondaryClosedHandler;
+                try { secondary.AppWindow.Hide(); }
+                catch (System.Runtime.InteropServices.COMException)
+                {
+                    secondary.Closed -= hiddenSecondaryClosedHandler;
+                    hiddenSecondaryClosedHandler = null;
+                    hiddenSecondary = null;
+                }
+            }
+        }
+        ownedSecondaryHideDepth++;
+        return new ActionScope(RestoreOwnedSecondary);
+    }
+
+    private void RestoreOwnedSecondary()
+    {
+        if (ownedSecondaryHideDepth <= 0) return;
+        ownedSecondaryHideDepth--;
+        if (ownedSecondaryHideDepth > 0) return;
+        var secondary = hiddenSecondary;
+        var closed = hiddenSecondaryClosed;
+        var handler = hiddenSecondaryClosedHandler;
+        hiddenSecondary = null;
+        hiddenSecondaryClosed = false;
+        hiddenSecondaryClosedHandler = null;
+        if (secondary is not null && handler is not null)
+        {
+            secondary.Closed -= handler;
+        }
+        var ownerMinimized = false;
+        if (!IsClosing)
+        {
+            try { ownerMinimized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }; }
+            catch (System.Runtime.InteropServices.COMException) { }
+        }
+        if (OwnedWindowPolicy.ShouldRestoreOwnedWindow(
+                wasHidden: secondary is not null,
+                secondaryClosed: closed,
+                sameInstance: ReferenceEquals(settingsWindow, secondary),
+                ownerClosing: IsClosing,
+                ownerMinimized: ownerMinimized))
+        {
+            try { secondary!.AppWindow.Show(); }
+            catch (System.Runtime.InteropServices.COMException) { }
+        }
+    }
+
+    private sealed class ActionScope(Action onDispose) : IDisposable
+    {
+        private Action? callback = onDispose;
+        public void Dispose() => Interlocked.Exchange(ref callback, null)?.Invoke();
+    }
 
     public void OpenSettings()
     {
@@ -880,13 +958,20 @@ public sealed class MainWindow : Window
         settingsWindow?.Reveal(tab, settingId);
     }
 
-    public void ShowAbout() => _ = EnsurePresenter().Alert("About OpenBoard",
+    public void ShowAbout() => _ = ShowAlert("About OpenBoard",
         $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\n\nA local project manager. Your data stays in\n{Model.StorePath}");
 
-    public void ShowAgentGuide() => _ = EnsurePresenter().Alert("Agents and the openboard command",
+    public void ShowAgentGuide() => _ = ShowAlert("Agents and the openboard command",
         "OpenBoard ships an openboard command next to the app. Agents read and change work items with it, or with its MCP server:\n\n" +
         "claude mcp add openboard -- openboard mcp\n\nTurn on Settings › General › “Add openboard to PATH” to use it from any terminal. " +
         "Every change shows in the app within a second, and each edit is kept in the work item's History.");
+
+    private async Task ShowAlert(string title, string message)
+    {
+        if (IsClosing) return;
+        using var _ = HideOwnedSecondary();
+        await EnsurePresenter().Alert(title, message);
+    }
 
     public void ShowShortcuts()
     {
@@ -937,10 +1022,19 @@ public sealed class MainWindow : Window
         _ = ShowDialog(dialog);
     }
 
-    public Task<bool> Confirm(string title, string message, string confirm, bool destructive = true) =>
-        EnsurePresenter().Confirm(title, message, confirm, destructive);
+    public async Task<bool> Confirm(string title, string message, string confirm, bool destructive = true)
+    {
+        if (IsClosing) return false;
+        using var _ = HideOwnedSecondary();
+        return await EnsurePresenter().Confirm(title, message, confirm, destructive);
+    }
 
-    public Task<ContentDialogResult> ShowDialog(ContentDialog dialog) => EnsurePresenter().ShowDialog(dialog);
+    public async Task<ContentDialogResult> ShowDialog(ContentDialog dialog)
+    {
+        if (IsClosing) return ContentDialogResult.None;
+        using var _ = HideOwnedSecondary();
+        return await EnsurePresenter().ShowDialog(dialog);
+    }
 
     public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
