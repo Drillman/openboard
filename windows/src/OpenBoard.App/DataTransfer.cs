@@ -18,6 +18,7 @@ public static class DataTransfer
 
     private static async Task Save(MainWindow shell, Window? owner, string name, Func<string?> json)
     {
+        if (shell.IsClosing) return;
         string? path = TestFile(shell);
         if (path is null)
         {
@@ -27,7 +28,7 @@ public static class DataTransfer
             var file = await picker.PickSaveFileAsync();
             path = file?.Path;
         }
-        if (path is null || json() is not { } text) return;
+        if (shell.IsClosing || path is null || json() is not { } text) return;
         try
         {
             var temp = path + ".tmp";
@@ -36,7 +37,7 @@ public static class DataTransfer
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            shell.ShowError(error.Message);
+            if (!shell.IsClosing) shell.ShowError(error.Message);
         }
     }
 
@@ -45,6 +46,7 @@ public static class DataTransfer
 
     public static async Task Import(MainWindow shell, Window? owner = null)
     {
+        if (shell.IsClosing) return;
         string? path = TestFile(shell);
         if (path is null)
         {
@@ -54,7 +56,7 @@ public static class DataTransfer
             var file = await picker.PickSingleFileAsync();
             path = file?.Path;
         }
-        if (path is null) return;
+        if (shell.IsClosing || path is null) return;
         string json;
         try
         {
@@ -62,79 +64,43 @@ public static class DataTransfer
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            shell.ShowError(error.Message);
+            if (!shell.IsClosing) shell.ShowError(error.Message);
             return;
         }
-        var secondary = owner is not null && !ReferenceEquals(owner, shell) ? owner : shell.OwnedSecondaryWindow;
-        var hidden = false;
-        var secondaryClosed = false;
-        Windows.Foundation.TypedEventHandler<object, WindowEventArgs>? onSecondaryClosed = null;
-        if (secondary is not null)
+        if (shell.IsClosing) return;
+        using var _ = shell.HideOwnedSecondary();
+        shell.Activate();
+        var question = new ContentDialog
         {
-            onSecondaryClosed = (_, _) => secondaryClosed = true;
-            secondary.Closed += onSecondaryClosed;
-            try
+            Title = $"Import “{Path.GetFileName(path)}”?",
+            Content = new TextBlock
             {
-                if (secondary.AppWindow.IsVisible)
-                {
-                    secondary.AppWindow.Hide();
-                    hidden = true;
-                }
-            }
-            catch (System.Runtime.InteropServices.COMException)
-            {
-            }
-        }
-        try
+                Text = "Merge adds the file’s projects and tasks and updates the ones you already have. Replace All deletes your current data first.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Merge",
+            SecondaryButtonText = "Replace All",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        }.Id("import-question");
+        var answer = await shell.ShowDialog(question);
+        if (shell.IsClosing) return;
+        ImportMode? mode = answer switch
         {
-            shell.Activate();
-            var question = new ContentDialog
-            {
-                Title = $"Import “{Path.GetFileName(path)}”?",
-                Content = new TextBlock
-                {
-                    Text = "Merge adds the file’s projects and tasks and updates the ones you already have. Replace All deletes your current data first.",
-                    TextWrapping = TextWrapping.Wrap,
-                },
-                PrimaryButtonText = "Merge",
-                SecondaryButtonText = "Replace All",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
-            }.Id("import-question");
-            var answer = await shell.ShowDialog(question);
-            ImportMode? mode = answer switch
-            {
-                ContentDialogResult.Primary => ImportMode.Merge,
-                ContentDialogResult.Secondary => ImportMode.Replace,
-                _ => null,
-            };
-            if (mode is not { } chosen || shell.Model.ImportJson(json, chosen) is not { } summary) return;
-            var missing = shell.Model.RestoreAttachments(path)?.Missing ?? 0;
-            var note = missing > 0 ? $" {Day.Counted(missing, "attached file")} couldn’t be found." : "";
-            await shell.ShowDialog(new ContentDialog
-            {
-                Title = "Import Complete",
-                Content = $"Imported {Day.Counted(summary.Projects, "project")} and {Day.Counted(summary.Tasks, "task")}.{note}",
-                CloseButtonText = "OK",
-                DefaultButton = ContentDialogButton.Close,
-            }.Id("import-complete"));
-        }
-        finally
+            ContentDialogResult.Primary => ImportMode.Merge,
+            ContentDialogResult.Secondary => ImportMode.Replace,
+            _ => null,
+        };
+        if (mode is not { } chosen || shell.Model.ImportJson(json, chosen) is not { } summary) return;
+        if (shell.IsClosing) return;
+        var missing = shell.Model.RestoreAttachments(path)?.Missing ?? 0;
+        var note = missing > 0 ? $" {Day.Counted(missing, "attached file")} couldn’t be found." : "";
+        await shell.ShowDialog(new ContentDialog
         {
-            if (secondary is not null && onSecondaryClosed is not null)
-            {
-                secondary.Closed -= onSecondaryClosed;
-            }
-            if (hidden && !secondaryClosed && !shell.IsClosing)
-            {
-                try
-                {
-                    secondary!.AppWindow.Show();
-                }
-                catch (System.Runtime.InteropServices.COMException)
-                {
-                }
-            }
-        }
+            Title = "Import Complete",
+            Content = $"Imported {Day.Counted(summary.Projects, "project")} and {Day.Counted(summary.Tasks, "task")}.{note}",
+            CloseButtonText = "OK",
+            DefaultButton = ContentDialogButton.Close,
+        }.Id("import-complete"));
     }
 }

@@ -36,14 +36,44 @@ public sealed class SettingsWindow : Window
     private readonly Image titleBarIcon = new() { Width = 16, Height = 16 };
     private readonly TextBlock caption = Ui.Caption("Settings");
     private readonly TextBox searchBox = new() { PlaceholderText = "Search settings" };
+    private readonly InfoBar errorBar = new()
+    {
+        Severity = InfoBarSeverity.Error,
+        IsClosable = true,
+        MaxWidth = 520,
+        Title = "Something went wrong",
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, 8, 0, 0),
+        IsOpen = false,
+        Visibility = Visibility.Collapsed,
+    };
     private readonly Dictionary<string, Border> settingCards = new();
     private readonly DispatcherTimer highlightTimer = new() { Interval = TimeSpan.FromMilliseconds(1800) };
     private SettingsTab? renderedTab;
     private string? revealedSettingId;
     private bool suppressSearch;
+    private bool closed;
 
     private AppSettings Settings => shell.Settings;
     private AppModel Model => shell.Model;
+
+    internal bool IsVisibleForErrors
+    {
+        get
+        {
+            if (closed) return false;
+            try { return AppWindow.IsVisible; }
+            catch (COMException) { return false; }
+        }
+    }
+
+    internal void ShowError(string message)
+    {
+        errorBar.Message = message;
+        errorBar.Visibility = Visibility.Visible;
+        errorBar.IsOpen = true;
+    }
 
     public SettingsWindow(MainWindow shell)
     {
@@ -51,8 +81,11 @@ public sealed class SettingsWindow : Window
         Title = "OpenBoard Settings";
         ExtendsContentIntoTitleBar = true;
         SystemBackdrop = new MicaBackdrop();
-        AppWindow.IsShownInSwitchers = false;
-        WindowSizing.AttachOwner(this, shell);
+        var owned = WindowSizing.AttachOwner(this, shell);
+        if (OwnedWindowPolicy.ShouldHideFromSwitchers(owned))
+        {
+            AppWindow.IsShownInSwitchers = false;
+        }
         AppIcon.Apply(this, Settings);
         PlaceDefault();
 
@@ -140,6 +173,11 @@ public sealed class SettingsWindow : Window
         };
         Grid.SetRow(navigation, 1);
         root.Children.Add(navigation);
+        errorBar.Id("settings-error-bar");
+        errorBar.Closed += (_, _) => errorBar.Visibility = Visibility.Collapsed;
+        Grid.SetRow(errorBar, 1);
+        Canvas.SetZIndex(errorBar, 100);
+        root.Children.Add(errorBar);
         root.Id("settings-window", "OpenBoard Settings");
         root.RequestedTheme = shell.Root.RequestedTheme;
         var find = new KeyboardAccelerator { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control };
@@ -158,6 +196,7 @@ public sealed class SettingsWindow : Window
         root.Loaded += (_, _) => Render();
         Closed += (_, _) =>
         {
+            closed = true;
             highlightTimer.Stop();
             Settings.Changed -= OnSettingChanged;
             if (!shell.IsClosing) shell.Activate();
@@ -588,14 +627,14 @@ internal static partial class WindowSizing
     private const int DefaultHeight = 700;
     private const int GwlpHwndParent = -8;
 
-    public static void AttachOwner(Window window, Window owner)
+    public static bool AttachOwner(Window window, Window owner)
     {
         var child = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var parent = WinRT.Interop.WindowNative.GetWindowHandle(owner);
-        if (child != nint.Zero && parent != nint.Zero)
-        {
-            SetWindowLongPtr(child, GwlpHwndParent, parent);
-        }
+        if (child == nint.Zero || parent == nint.Zero) return false;
+        SetLastError(0);
+        var previous = SetWindowLongPtr(child, GwlpHwndParent, parent);
+        return OwnedWindowPolicy.IsOwnershipAttached(previous, Marshal.GetLastPInvokeError());
     }
 
     public static void PlaceSettings(Window window, Window owner)
@@ -622,7 +661,10 @@ internal static partial class WindowSizing
         target.MoveAndResize(new RectInt32(x, y, width, height));
     }
 
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [LibraryImport("kernel32.dll")]
+    private static partial void SetLastError(uint dwErrCode);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static partial nint SetWindowLongPtr(nint hwnd, int index, nint newLong);
 }
 
