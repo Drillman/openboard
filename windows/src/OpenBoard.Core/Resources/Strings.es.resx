@@ -743,7 +743,7 @@
     <value>Todos los proyectos (Ctrl+P)</value>
   </data>
   <data name="Sidebar_NewProjectTip" xml:space="preserve">
-    <value>Nuevo proyecto (Ctrl+Shift+N)</value>
+    <value>Nuevo proyecto (Ctrl+Mayús+N)</value>
   </data>
   <data name="Sidebar_ProjectOptionsTip" xml:space="preserve">
     <value>Opciones del proyecto</value>
@@ -926,7 +926,7 @@
     <value>Cuenta como</value>
   </data>
   <data name="Board_CountsAsLine1" xml:space="preserve">
-    <value>Las tareas en esta columna cuentan con este estado en</value>
+    <value>Las tareas en esta columna cuentan como este estado en</value>
   </data>
   <data name="Board_CountsAsLine2" xml:space="preserve">
     <value>el progreso, Inicio y las fechas de finalización.</value>
@@ -1485,7 +1485,7 @@ Activa Configuración › General › «Añadir openboard a PATH» para usarlo d
     <value>Cambiar de proyecto al desplazarse</value>
   </data>
   <data name="Setting_SwipeBetweenProjects_Desc" xml:space="preserve">
-    <value>Mantén pulsado Shift al desplazarte o desliza lateralmente sobre la barra lateral en un panel táctil.</value>
+    <value>Mantén pulsado Mayús al desplazarte o desliza lateralmente sobre la barra lateral en un panel táctil.</value>
   </data>
   <data name="Setting_SidebarShowsPlanning" xml:space="preserve">
     <value>Mostrar módulos y etiquetas</value>
@@ -1551,7 +1551,7 @@ Activa Configuración › General › «Añadir openboard a PATH» para usarlo d
     <value>Mostrar columnas de Hecho</value>
   </data>
   <data name="Board_CollapseLaneTip" xml:space="preserve">
-    <value>Contraer {0} (Ctrl+Shift+D)</value>
+    <value>Contraer {0} (Ctrl+Mayús+D)</value>
   </data>
   <data name="Board_BrowseHiddenDoneTip" xml:space="preserve">
     <value>Ver elementos de Hecho ocultos ({0})</value>
